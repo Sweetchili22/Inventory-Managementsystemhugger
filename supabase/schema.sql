@@ -79,6 +79,8 @@ on conflict (id) do nothing;
 
 -- Total pieces to make for each client (added later; safe to re-run).
 alter table clients add column if not exists quantity integer not null default 0 check (quantity >= 0);
+alter table clients add column if not exists project_amount numeric not null default 0 check (project_amount >= 0);
+alter table clients add column if not exists amount_collected numeric not null default 0 check (amount_collected >= 0);
 
 -- People under each client: measurements, field/course and payment (Cash or GCash).
 create table if not exists people (

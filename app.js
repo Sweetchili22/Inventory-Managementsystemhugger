@@ -66,8 +66,11 @@ function isValidClient(client) {
 // Total pieces to be made for the client; older records without it count as 0.
 function withQuantity(client) {
   const quantity = Number(client.quantity);
-  return { ...client, quantity: Number.isFinite(quantity) && quantity >= 0 ? quantity : 0 };
+  const money = (value) => { const n = Number(value); return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : 0; };
+  return { ...client, quantity: Number.isFinite(quantity) && quantity >= 0 ? quantity : 0,
+    projectAmount: money(client.projectAmount), amountCollected: money(client.amountCollected) };
 }
+const projectRemaining = (client) => Math.max(0, Math.round(((client.projectAmount || 0) - (client.amountCollected || 0)) * 100) / 100);
 const totalToMake = (clients) => clients.reduce((sum, client) => sum + (client.quantity || 0), 0);
 
 // ---- People under a client: measurements, field/course and payment ----
@@ -185,15 +188,19 @@ async function supabaseCall(query) {
   if (error) throw { code: "supabase", status: error.code, message: error.message };
 }
 
-let peopleHasStatus = true;
+const missingColumns = new Set();
 async function upsertWithStatusFallback(table, record) {
-  try {
-    return await supabaseCall(sb.from(table).upsert(toRows[table] ? toRows[table](record) : record));
-  } catch (error) {
-    if (table !== "people" || !peopleHasStatus || !/status/i.test(error?.message || "")) throw error;
-    peopleHasStatus = false;
-    showToast("Saved, but Received / Pending needs a database update: run npm run db:setup once.");
-    return supabaseCall(sb.from(table).upsert(toRows.people(record)));
+  const row = toRows[table] ? toRows[table](record) : { ...record };
+  for (let attempt = 0; ; attempt++) {
+    for (const column of missingColumns) delete row[column];
+    try {
+      return await supabaseCall(sb.from(table).upsert(row));
+    } catch (error) {
+      const column = /'([a-z_]+)' column/i.exec(error?.message || "")?.[1];
+      if (attempt > 4 || !column || !(column in row)) throw error;
+      missingColumns.add(column);
+      showToast("Saved, but some new fields need a database update: run npm run db:setup once.");
+    }
   }
 }
 
@@ -256,7 +263,7 @@ const fromRows = {
   })).filter(isValidItem),
   clients: (rows) => rows.map((row) => Object.fromEntries(
     ["id", "name", "type", "status", "contact", "phone", "email", "address", "notes"].map((key) => [key, toText(row[key])])
-      .concat([["quantity", row.quantity]])
+      .concat([["quantity", row.quantity], ["projectAmount", row.project_amount], ["amountCollected", row.amount_collected]])
   )).filter(isValidClient).map(withQuantity),
   activity: (rows) => rows.map((row) => ({ text: toText(row.text), type: toText(row.type), at: Number(row.at) })).filter(isValidEntry),
   people: (rows) => rows.map((row) => normalizePerson({
@@ -268,11 +275,11 @@ const fromRows = {
 };
 // JS record → Supabase columns, for tables whose names differ.
 const toRows = {
+  clients: ({ projectAmount, amountCollected, ...rest }) => ({ ...rest, project_amount: projectAmount || 0, amount_collected: amountCollected || 0 }),
   people: (person) => ({
     id: person.id, client_id: person.clientId, name: person.name, course: person.course, size: person.size,
     quantity: person.quantity, unit: person.unit, measurements: person.measurements, payment_method: person.payment,
-    amount_due: person.amountDue, amount_paid: person.amountPaid, gcash_ref: person.gcashRef, notes: person.notes, created_at: person.createdAt,
-    ...(peopleHasStatus ? { status: person.status } : {})
+    amount_due: person.amountDue, amount_paid: person.amountPaid, gcash_ref: person.gcashRef, notes: person.notes, created_at: person.createdAt, status: person.status
   })
 };
 
@@ -551,6 +558,15 @@ function renderClientTabs() {
     types.map((type) => tab(type, TYPE_PLURALS[type], state.clients.filter((client) => safeType(client.type) === type).length)).join("");
 }
 
+function projectCell(client) {
+  if (!client.projectAmount && !client.amountCollected) return '<span class="muted-dash">—</span>';
+  const share = client.projectAmount ? Math.min(100, client.amountCollected / client.projectAmount * 100) : 100;
+  const left = projectRemaining(client);
+  return `<div class="project-cell"><strong>${peso.format(client.projectAmount)}</strong>
+    <span class="project-bar${left === 0 ? " done" : ""}"><i style="width:${share.toFixed(0)}%"></i></span>
+    <small>${left === 0 ? `Fully collected` : `${peso.format(client.amountCollected)} collected · <b>${peso.format(left)} left</b>`}</small></div>`;
+}
+
 function renderClients() {
   renderClientTabs();
   const query = elements.clientSearch.value.trim().toLocaleLowerCase();
@@ -568,6 +584,7 @@ function renderClients() {
       <td><div class="material-cell"><span class="material-swatch client-swatch" style="background:${TYPE_COLORS[type]}">${escapeHtml(client.name.slice(0, 1).toUpperCase())}</span><span class="material-copy"><a class="client-link" href="${clientHref(client.id)}">${escapeHtml(client.name)}</a><span>${escapeHtml(client.notes || client.address || type)}</span></span></div></td>
       <td><span class="type-pill type-${type}">${escapeHtml(type)}</span></td>
       <td class="to-make-cell">${client.quantity ? `<strong>${numberFormat.format(client.quantity)}</strong> <small>pcs</small>` : '<span class="muted-dash">—</span>'}</td>
+      <td>${projectCell(client)}</td>
       <td><div class="contact-cell"><strong>${escapeHtml(client.contact || "—")}</strong><span>${escapeHtml(client.address)}</span></div></td>
       <td><div class="contact-cell"><strong>${escapeHtml(client.phone || "—")}</strong><span>${escapeHtml(client.email)}</span></div></td>
       <td><span class="status-pill ${statusClass}">${escapeHtml(client.status)}</span></td>
@@ -579,7 +596,10 @@ function renderClients() {
     ? `Showing ${numberFormat.format(clients.length)} ${clients.length === 1 ? "client" : "clients"}`
     : `Showing ${numberFormat.format(clients.length)} of ${numberFormat.format(state.clients.length)} clients`;
   const shownTotal = totalToMake(clients);
-  $("#clients-to-make").textContent = mode === "connecting" ? "" : `Total to make: ${numberFormat.format(shownTotal)} pcs`;
+  const shownProject = clients.reduce((sum, client) => sum + (client.projectAmount || 0), 0);
+  const shownCollected = clients.reduce((sum, client) => sum + (client.amountCollected || 0), 0);
+  $("#clients-to-make").textContent = mode === "connecting" ? "" : `Total to make: ${numberFormat.format(shownTotal)} pcs` +
+    (shownProject || shownCollected ? ` · Projects ${peso.format(shownProject)} · Collected ${peso.format(shownCollected)}` : "");
 }
 
 function formatTime(timestamp) {
@@ -1003,6 +1023,21 @@ function updatePersonButtons() {
 }
 
 // Summary cards shared by a client's page and the People tab.
+function projectCardHtml(client) {
+  const total = client.projectAmount || 0, collected = client.amountCollected || 0, left = projectRemaining(client);
+  if (!total && !collected) {
+    return `<article class="stat-card project-card project-empty"><div><span class="stat-label">Project amount</span>
+      <p>Add the total worth of this project and how much you've collected with <b>Edit client</b>.</p></div></article>`;
+  }
+  const share = total ? Math.min(100, collected / total * 100) : 100;
+  return `<article class="stat-card project-card">
+      <div class="project-figure"><span class="stat-label">Project amount</span><strong>${peso.format(total)}</strong></div>
+      <div class="project-figure"><span class="stat-label">Collected</span><strong class="good">${peso.format(collected)}</strong></div>
+      <div class="project-figure"><span class="stat-label">Remaining</span><strong class="${left ? "owe" : "good"}">${peso.format(left)}</strong></div>
+      <div class="project-progress"><span class="project-bar${left === 0 ? " done" : ""}"><i style="width:${share.toFixed(0)}%"></i></span><small>${Math.round(share)}% collected</small></div>
+    </article>`;
+}
+
 function peopleStatsHtml(people, target, noTargetHint) {
   const pieces = people.reduce((sum, person) => sum + person.quantity, 0);
   const due = people.reduce((sum, person) => sum + person.amountDue, 0);
@@ -1119,7 +1154,7 @@ function renderClientPage() {
   const target = client?.quantity || 0;
   const progress = target ? Math.min(100, pieces / target * 100) : 0;
   const over = target && pieces > target;
-  $("#client-stats").innerHTML = client ? peopleStatsHtml(people, client.quantity || 0, "Set the total to make with Edit client") : "";
+  $("#client-stats").innerHTML = client ? projectCardHtml(client) + peopleStatsHtml(people, client.quantity || 0, "Set the total to make with Edit client") : "";
 
   const courses = [...new Set(people.map((person) => person.course || "No course"))].sort((x, y) => x.localeCompare(y));
   if (activeCourse !== "all" && !courses.includes(activeCourse)) activeCourse = "all";
@@ -1331,6 +1366,15 @@ function openAdjustmentDialog(item) {
   $("#adjust-quantity").focus();
 }
 
+function updateProjectLine() {
+  const total = Number($("#client-project").value || 0), collected = Number($("#client-collected").value || 0);
+  const line = $("#client-project-line");
+  if (!total && !collected) { line.textContent = ""; line.className = "balance-line"; return; }
+  const left = Math.round((total - collected) * 100) / 100;
+  line.textContent = left < 0 ? "Collected is more than the project amount." : left === 0 ? "Fully collected." : `Remaining to collect: ${peso.format(left)}`;
+  line.className = `balance-line${left !== 0 ? " owed" : ""}`;
+}
+
 function openClientDialog(client) {
   elements.clientForm.reset();
   $("#client-id").value = client ? client.id : "";
@@ -1342,11 +1386,14 @@ function openClientDialog(client) {
   if (client) {
     for (const key of ["name", "contact", "phone", "email", "address", "notes"]) $(`#client-${key}`).value = client[key];
     $("#client-quantity").value = client.quantity || "";
+    $("#client-project").value = client.projectAmount || "";
+    $("#client-collected").value = client.amountCollected || "";
     $("#client-type").value = safeType(client.type);
     $("#client-status").value = CLIENT_STATUSES.includes(client.status) ? client.status : "Active";
   } else if (activeClientType !== "all") {
     $("#client-type").value = activeClientType;
   }
+  updateProjectLine();
   elements.clientDialog.showModal();
   $("#client-name").focus();
 }
@@ -1426,7 +1473,9 @@ async function handleClientSubmit(event) {
     status: CLIENT_STATUSES.includes(field("status")) ? field("status") : "Active",
     contact: field("contact"), phone: field("phone"), email: field("email"),
     address: field("address"), notes: field("notes"),
-    quantity: Number(field("quantity") || 0)
+    quantity: Number(field("quantity") || 0),
+    projectAmount: Number(field("projectAmount") || 0),
+    amountCollected: Number(field("amountCollected") || 0)
   };
   if (!client.name) {
     showToast("Enter the client's name.");
@@ -1436,6 +1485,16 @@ async function handleClientSubmit(event) {
     showToast("Quantity to make must be a whole number of pieces, 0 or more.");
     return;
   }
+  if (![client.projectAmount, client.amountCollected].every((n) => Number.isFinite(n) && n >= 0)) {
+    showToast("Project amount and amount collected must be 0 or more.");
+    return;
+  }
+  if (client.projectAmount > 0 && client.amountCollected > client.projectAmount) {
+    showToast("Amount collected can't be more than the project amount.");
+    return;
+  }
+  client.projectAmount = Math.round(client.projectAmount * 100) / 100;
+  client.amountCollected = Math.round(client.amountCollected * 100) / 100;
   const existing = state.clients.some((entry) => entry.id === client.id);
   state.clients = replaceById(state.clients, client);
   addActivity(existing ? `Updated client ${client.name}` : `Added ${client.type.toLowerCase()} client ${client.name}`, "client");
@@ -1720,17 +1779,23 @@ function clientsReport(clients, filterNote) {
   return {
     name: "Clients", title: "Client list", filterNote,
     figures: [["Clients", clients.length, XL.int], ["Active", clients.filter((client) => client.status === "Active").length, XL.int],
-      ["Pieces to make", totalToMake(clients), XL.int], ["Pieces assigned", clients.reduce((sum, client) => sum + assigned(client), 0), XL.int]],
+      ["Pieces to make", totalToMake(clients), XL.int], ["Project value", money2(clients.reduce((sum, c) => sum + (c.projectAmount || 0), 0)), XL.peso],
+      ["Collected", money2(clients.reduce((sum, c) => sum + (c.amountCollected || 0), 0)), XL.peso]],
     columns: [
       { header: "Client / business", width: 30, bold: true, wrap: true }, { header: "Type", width: 14 }, { header: "Status", width: 10 },
       { header: "Pieces to make", width: 12, format: XL.int }, { header: "People", width: 9, format: XL.int }, { header: "Pieces assigned", width: 12, format: XL.int },
+      { header: "Project amount", width: 15, format: XL.peso }, { header: "Collected", width: 15, format: XL.peso },
+      { header: "Remaining", width: 15, format: XL.peso, flag: (value) => value > 0 },
       { header: "Contact person", width: 24, wrap: true }, { header: "Phone", width: 15 }, { header: "Email", width: 28 },
       { header: "Address", width: 26, wrap: true }, { header: "What we make", width: 32, wrap: true }
     ],
     rows: clients.map((client) => [client.name, safeType(client.type), client.status, client.quantity || 0, peopleOf(client.id).length, assigned(client),
+      client.projectAmount || 0, client.amountCollected || 0, projectRemaining(client),
       client.contact, client.phone, client.email, client.address, client.notes]),
     totals: ["Total", "", "", totalToMake(clients), clients.reduce((sum, client) => sum + peopleOf(client.id).length, 0),
-      clients.reduce((sum, client) => sum + assigned(client), 0), "", "", "", "", ""]
+      clients.reduce((sum, client) => sum + assigned(client), 0),
+      money2(clients.reduce((sum, c) => sum + (c.projectAmount || 0), 0)), money2(clients.reduce((sum, c) => sum + (c.amountCollected || 0), 0)),
+      money2(clients.reduce((sum, c) => sum + projectRemaining(c), 0)), "", "", "", "", ""]
   };
 }
 
@@ -1909,6 +1974,7 @@ $("#activity-tabs").addEventListener("click", (event) => {
 });
 buildMeasureInputs();
 elements.personForm.addEventListener("submit", handlePersonSubmit);
+for (const id of ["#client-project", "#client-collected"]) $(id).addEventListener("input", updateProjectLine);
 elements.personForm.addEventListener("input", updatePaymentFields);
 elements.personForm.addEventListener("change", updatePaymentFields);
 $("#person-delete").addEventListener("click", handlePersonDelete);

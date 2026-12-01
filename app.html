@@ -271,6 +271,7 @@
                       <th scope="col">CLIENT</th>
                       <th scope="col">TYPE</th>
                       <th scope="col">TO MAKE</th>
+                      <th scope="col">PROJECT</th>
                       <th scope="col">CONTACT</th>
                       <th scope="col">PHONE / EMAIL</th>
                       <th scope="col">STATUS</th>
@@ -498,6 +499,14 @@
           <label class="field">Quantity to make (pcs)<input id="client-quantity" name="quantity" type="number" min="0" step="1" inputmode="numeric" placeholder="e.g. 120"></label>
           <label class="field">What you make for them<input id="client-notes" name="notes" maxlength="140" placeholder="e.g. Scrubs and lab coats, about 120 sets a year"></label>
         </div>
+        <fieldset class="form-section">
+          <legend>Project amount</legend>
+          <div class="form-grid">
+            <label class="field">Total project worth (₱)<input id="client-project" name="projectAmount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 85000"></label>
+            <label class="field">Amount collected (₱)<input id="client-collected" name="amountCollected" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label>
+          </div>
+          <p class="balance-line" id="client-project-line"></p>
+        </fieldset>
         <p class="form-error" id="client-delete-confirm" role="alert" hidden>Delete this client for good? Click Delete again to confirm.</p>
         <div class="dialog-actions"><button class="button button-danger" type="button" id="client-delete" hidden>Delete</button><span class="actions-spacer"></span><button class="button button-secondary" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit" id="save-client-button">Save client</button></div>
       </form>

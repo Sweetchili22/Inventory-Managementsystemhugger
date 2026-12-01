@@ -861,6 +861,27 @@ body { background: var(--canvas); }
 .person-pay small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 540px) { .status-switch label { font-size: 12px; gap: 5px; padding: 0 4px; } }
 
+/* ---------- Client project amount ---------- */
+.clients-table th:nth-child(4), .clients-table td:nth-child(4) { text-align: left; }
+.project-cell { display: grid; gap: 4px; min-width: 150px; }
+.project-cell strong { color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; font-weight: 700; }
+.project-cell small { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.project-cell small b { color: var(--red, #b3261e); font-weight: 600; }
+.project-bar { background: var(--grey-2, #e3e1db); border-radius: 999px; display: block; height: 6px; overflow: hidden; width: 100%; }
+.project-bar i { background: var(--green, #2b7a46); border-radius: inherit; display: block; height: 100%; }
+.project-card { align-items: center; display: grid; gap: 14px 28px; grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, auto)) minmax(180px, 1fr); min-height: 0; }
+.project-figure { display: grid; gap: 4px; }
+.project-figure strong { color: var(--ink); font-size: 26px; font-variant-numeric: tabular-nums; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
+.project-figure strong.good { color: var(--green, #2b7a46); }
+.project-figure strong.owe { color: var(--red, #b3261e); }
+.project-progress { display: grid; gap: 6px; }
+.project-progress .project-bar { height: 10px; }
+.project-progress small { color: var(--muted); font-size: 12px; }
+.project-empty { display: block; }
+.project-empty p { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+@media (max-width: 800px) { .project-card { grid-template-columns: repeat(3, minmax(0, 1fr)); } .project-progress { grid-column: 1 / -1; } .project-figure strong { font-size: 20px; } }
+@media (max-width: 540px) { .project-card { grid-template-columns: minmax(0, 1fr); } }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }

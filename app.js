@@ -1482,7 +1482,7 @@ async function saveFile(filename, blob) {
 
 // ---- Excel export: branded reports (ExcelJS). Each page exports its own data, as filtered on screen ----
 const XL = {
-  ink: "FF111111", accent: "FFB3261E", muted: "FF6B6B66", line: "FFD9D8D2", zebra: "FFF7F6F2", paper: "FFFFFFFF",
+  ink: "FF111111", accent: "FF141414", muted: "FF6B6B66", line: "FFD9D8D2", zebra: "FFF7F6F2", paper: "FFFFFFFF",
   font: "Arial",
   peso: '"₱"#,##0.00', int: "#,##0", num: "General", date: "dd mmm yyyy, h:mm AM/PM"
 };

@@ -559,6 +559,48 @@ th { letter-spacing: .08em; }
 .pill-button, .cal-today, .view-all { transition: background .15s; }
 .dialog-actions .button { min-width: 110px; }
 
+/* ---------- Visibility pass: stronger contrast, always-visible actions ---------- */
+:root { --muted: #5c5c57; --faint: #7d7c76; --line: #dedbd4; --line-strong: #c9c6be; }
+/* Secondary buttons: clear outline and a little depth */
+.button-quiet, .button-secondary { background: #fff; border: 1px solid var(--line-strong); box-shadow: 0 1px 2px #1414140f; color: var(--ink); }
+.button-quiet:hover, .button-secondary:hover { background: #f4f3ef; border-color: #a9a69e; }
+.button-danger { border-color: #e2a9a4; }
+/* Header search: outlined so it reads as a field */
+.global-search { background: #fff; border: 1px solid var(--line-strong); color: var(--muted); }
+.global-search input::placeholder { color: #8a8983; }
+.icon-button { border-color: var(--line-strong); }
+/* Tabs: outlined track, darker labels */
+.filter-tabs { background: #f2f1ee; border: 1px solid var(--line); }
+.filter-tab { color: var(--text); }
+.filter-tab span { border: 1px solid var(--line); color: var(--text); }
+.filter-tab.active span { border-color: transparent; }
+/* Dropdown filters: white field, border, real chevron */
+.select-wrap { background: #fff url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 viewBox=%270 0 24 24%27 fill=%27none%27 stroke=%27%23141414%27 stroke-width=%272.5%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27%3E%3Cpath d=%27M6 9l6 6 6-6%27/%3E%3C/svg%3E") no-repeat right 14px center; border: 1px solid var(--line-strong); }
+.select-wrap select { color: var(--ink); font-weight: 500; padding-right: 26px; }
+.select-caret { display: none; }
+.select-wrap:hover { border-color: #a9a69e; }
+/* Row buttons */
+.row-action { border-color: var(--line-strong); color: var(--ink); }
+.row-action b { background: #ecebe6; }
+/* Cards and tables a touch more defined */
+.inventory-card, .activity-card, .chart-card, .mini-card, .list-card, .calendar-card, .team-card, .stat-card { border-color: var(--line); }
+th { color: #4f4f4a; }
+.category-pill { background: #eeede8; color: var(--ink); }
+.cal-day.muted { color: #b3b2ab; }
+/* Action column stays pinned on the right, so edit buttons never scroll out of view */
+.table-scroll th:last-child, .table-scroll td:last-child { background: #fff; position: sticky; right: 0; z-index: 1; }
+.table-scroll thead th:last-child { background: #f7f6f3; }
+.table-scroll td:last-child { box-shadow: -14px 0 14px -14px #14141440; }
+.table-scroll tbody tr:hover td:last-child { background: var(--hover); }
+/* Dialog fields */
+.field input, .field select, .quantity-input { border-color: var(--line-strong); }
+.field input:hover, .field select:hover { border-color: #a9a69e; }
+/* Sidebar labels readable on black */
+.workspace-label { color: #8f8f89; }
+.side-note { color: #a3a39d; }
+.nav-link { color: #c2c2bc; }
+.nav-count { color: #a3a39d; }
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1240px) {
   .dash-grid { grid-template-columns: minmax(0, 1fr); }
@@ -629,6 +671,167 @@ th { letter-spacing: .08em; }
   .form-grid { gap: 14px 10px; }
   .toast-region { left: 14px; right: 14px; bottom: 82px; }
 }
+/* =====================================================================
+   Four-colour palette: BLACK #141414 · DIRTY WHITE #e9e6df · WHITE #ffffff · LIGHT GREY #f0efeb / #e3e1db
+   Greys for text (#3d3d3a, #5c5c57) and one graphic grey (#8c8982) keep contrast readable.
+   Attention = solid black; running low = black stripes; calm = light grey.
+   ===================================================================== */
+:root {
+  --ink: #141414; --canvas: #e9e6df; --surface: #ffffff; --grey-1: #f0efeb; --grey-2: #e3e1db; --grey-mid: #8c8982;
+  --text: #3d3d3a; --muted: #5c5c57; --faint: #77766f; --line: #dedbd4; --line-strong: #c4c1b9; --hover: #f5f4f1;
+  --accent: #141414; --accent-soft: #e3e1db; --good: #141414; --good-soft: #f0efeb; --amber: #141414; --amber-soft: #e3e1db;
+  --stripes: repeating-linear-gradient(135deg, #141414 0 3px, #ffffff 3px 6px);
+}
+body { background: var(--canvas); }
+.sidebar :focus-visible { outline-color: #fff; }
+.button:focus-visible, .row-action:focus-visible { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ink); }
+
+/* Sidebar */
+.brand-name b { color: #bdbab3; }
+.nav-link.active .nav-count { background: #fff; color: var(--ink); }
+
+/* Header */
+.notification-button i { background: var(--ink); }
+.top-avatar i { background: var(--ink); }
+
+/* Tabs */
+.filter-tab.active span { background: #fff; color: var(--ink); }
+
+/* Status pills: black = needs attention, grey = fine */
+.status-pill::before { background: currentColor; }
+.status-in-stock { background: var(--grey-1); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); }
+.status-in-stock::before { background: var(--grey-mid); }
+.status-low { background: var(--ink); color: #fff; }
+.status-low::before { background: #fff; }
+.status-prospect { background: #fff; box-shadow: inset 0 0 0 1px var(--line-strong); color: var(--ink); }
+.status-prospect::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.status-inactive { background: var(--grey-2); color: var(--muted); }
+.status-inactive::before { background: #b0ada5; }
+.type-pill[class] { border-color: var(--line-strong); color: var(--ink); }
+.pay-gcash { background: var(--ink); color: #fff; }
+.pay-cash { background: var(--grey-2); color: var(--ink); }
+.pay-cell .owed, .balance-line.owed { color: var(--ink); font-weight: 700; }
+.missing-flag { color: var(--muted); font-style: italic; }
+.low-flag { color: var(--ink); }
+.dot-green { background: var(--ink); }
+.dot-amber { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.sync-warn .status-dot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.required-mark { color: var(--ink); }
+.form-error { background: var(--grey-2); border-left: 3px solid var(--ink); color: var(--ink); }
+.button-danger { border-color: var(--line-strong); color: var(--ink); }
+.button-danger:hover { background: var(--ink); border-color: var(--ink); color: #fff; }
+
+/* Stock meters and bars: striped = running low */
+.stock-meter span { background: var(--ink); }
+.stock-meter.low span, .progress.over span { background: var(--stripes); box-shadow: inset 0 0 0 1px var(--ink); }
+.mini-bar span { background: var(--ink); }
+.mini-bar.low span { background: var(--stripes); box-shadow: inset 0 0 0 2px var(--ink); }
+.mini-bar.low small { color: var(--ink); font-weight: 700; }
+
+/* Overview */
+.hero-top { background: var(--ink); }
+.hero-label { color: #c4c1b9; }
+.hero-foot { background: var(--grey-2); }
+.hero-foot small { color: var(--muted); }
+.hero-foot strong { color: var(--ink); }
+.pill-button { background: var(--ink); color: #fff; }
+.pill-button:hover { background: #2c2c2a; }
+.state-paid { background: var(--grey-1); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); }
+.state-paid::before { content: "✓ "; }
+.state-owed { background: var(--ink); color: #fff; }
+.state-none { background: #fff; box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); }
+.avatar-chip { background: var(--grey-2); color: var(--ink); }
+.avatar-is-active { background: var(--ink); color: #fff; }
+.avatar-is-prospect { background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); }
+.avatar-is-inactive { background: var(--grey-1); color: var(--grey-mid); }
+.team-main small.is-active { color: var(--ink); font-weight: 600; }
+.team-main small.is-prospect, .team-main small.is-inactive { color: var(--muted); }
+.team-count.done { background: var(--ink); color: #fff; }
+.team-count.done small { color: #c4c1b9; }
+.cal-day.today { background: var(--ink); }
+.stat-card-alert { background: var(--ink); border-color: var(--ink); }
+
+/* Charts: black, graphic grey, light grey */
+.dashboard { --c-received: #141414; --c-used: #8c8982; --c-single: #141414; --c-low: #141414; --c-active: #141414; --c-prospect: #8c8982; --c-inactive: #d3d0c8; --c-track: #f0efeb; --c-grid: #e6e4de; }
+#cover-chart .hbar-fill { background: var(--grey-mid); }
+#cover-chart .hbar-fill.low { background: var(--stripes); box-shadow: inset 0 0 0 1px var(--ink); }
+
+/* Activity, toasts, loading */
+.activity-icon { background: var(--ink); color: #fff; }
+.activity-icon.out { background: #fff; box-shadow: inset 0 0 0 1.5px var(--ink); color: var(--ink); }
+.activity-icon.add { background: var(--grey-2); color: var(--ink); }
+.activity-live i { background: var(--ink); }
+.toast::before { background: #fff; }
+.splash-bar span { background: #fff; }
+.page-footer b { color: var(--ink); }
+@media (max-width: 800px) {
+  .sidebar .nav-link.active .nav-icon { color: #fff; }
+  .sidebar .nav-link.active::after { background: #fff; }
+}
+
+/* =====================================================================
+   Colour with meaning — layout stays black / dirty white / white / light grey,
+   colour is used only where it tells you something.
+   Red = needs action · Green = good / paid · Blue = prospect / GCash · Amber = check this
+   ===================================================================== */
+:root {
+  --red: #b3261e; --red-soft: #fbeceb; --green: #2b7a46; --green-soft: #e7f4eb;
+  --blue: #2f5aa8; --blue-soft: #eaf0f8; --amber-text: #8a5d06; --amber-soft-2: #fbf2dc;
+  --stripes-red: repeating-linear-gradient(135deg, #b3261e 0 3px, #f4c9c5 3px 6px);
+}
+
+/* Charts: validated palette back */
+.dashboard { --c-received: #2b8a4e; --c-used: #3d6fd1; --c-single: #1f1f1e; --c-low: #b3261e; --c-active: #2b8a4e; --c-prospect: #3d6fd1; --c-inactive: #e08a3c; }
+#cover-chart .hbar-fill { background: var(--c-single); }
+#cover-chart .hbar-fill.low { background: var(--c-low); box-shadow: none; }
+.mini-bar.low span { background: var(--red); box-shadow: none; }
+.mini-bar.low small { color: var(--red); }
+.stock-meter.low span, .progress.over span { background: var(--red); box-shadow: none; }
+
+/* Stock status */
+.status-in-stock { background: var(--green-soft); box-shadow: none; color: var(--green); }
+.status-in-stock::before { background: var(--green); }
+.status-low { background: var(--red-soft); color: var(--red); }
+.status-low::before { background: var(--red); }
+.status-prospect { background: var(--blue-soft); box-shadow: none; color: var(--blue); }
+.status-prospect::before { background: #3d6fd1; box-shadow: none; }
+.low-flag { color: var(--red); }
+
+/* Client types */
+.type-pill.type-Hospital { color: #a3302a; border-color: currentColor; }
+.type-pill.type-School { color: #2f5aa8; border-color: currentColor; }
+.type-pill.type-University { color: #1f4f7a; border-color: currentColor; }
+.type-pill.type-Clinic { color: #7e3f78; border-color: currentColor; }
+.type-pill.type-Hotel { color: #8a6312; border-color: currentColor; }
+.type-pill.type-Restaurant { color: #9a5426; border-color: currentColor; }
+.type-pill.type-Corporate { color: #4e4a8c; border-color: currentColor; }
+.type-pill.type-Government { color: #2b6a40; border-color: currentColor; }
+
+/* Payments */
+.pay-gcash { background: #e8f0fd; color: #0b57d0; }
+.pay-cash { background: var(--green-soft); color: var(--green); }
+.pay-cell .owed, .balance-line.owed { color: var(--red); }
+.state-paid { background: var(--green-soft); box-shadow: none; color: var(--green); }
+.state-owed { background: var(--red-soft); color: var(--red); }
+.team-count.done { background: var(--green-soft); color: var(--green); }
+.team-count.done small { color: var(--green); }
+.team-main small.is-active { color: var(--green); }
+.team-main small.is-prospect { color: var(--blue); }
+.stat-card-alert { background: var(--red); border-color: var(--red); }
+
+/* Alerts, warnings, errors */
+.notification-button i { background: var(--red); }
+.missing-flag { color: var(--amber-text); font-style: normal; font-weight: 600; }
+.dot-green { background: var(--green); }
+.dot-amber { background: var(--red); box-shadow: none; }
+.sync-warn .status-dot { background: #a8730f; box-shadow: none; }
+.top-avatar i { background: var(--green); }
+.required-mark { color: var(--red); }
+.form-error { background: var(--red-soft); border-left-color: var(--red); color: var(--red); }
+.button-danger { border-color: #e2a9a4; color: var(--red); }
+.button-danger:hover { background: var(--red); border-color: var(--red); color: #fff; }
+.activity-icon.out { box-shadow: inset 0 0 0 1.5px var(--red); color: var(--red); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }

@@ -1,0 +1,13 @@
+# Dependencies and build output
+node_modules/
+dist/
+
+# Local secrets (never commit)
+.env
+.env.*
+*.local
+
+# Editor / assistant tooling
+.claude/
+.agents/
+skills-lock.json

@@ -1,0 +1,12 @@
+{
+  "dependencies": {
+    "@supabase/server": "^1.9.2"
+  },
+  "devDependencies": {
+    "pg": "^8.23.1"
+  },
+  "scripts": {
+    "db:setup": "node supabase/run-schema.mjs",
+    "build": "node build.mjs"
+  }
+}

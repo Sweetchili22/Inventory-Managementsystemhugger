@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#141414">
+    <title>Hugger Tailoring '76 — Inventory</title>
+    <link rel="icon" type="image/jpeg" href="logo.jpg">
+    <link rel="apple-touch-icon" href="logo.jpg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+    <script src="supabase-config.js"></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <div class="splash" id="splash" role="status" aria-label="Loading your workroom">
+      <img src="logo.jpg" alt="" width="96" height="96">
+      <strong>Preparing your workroom</strong>
+      <div class="splash-bar"><span></span></div>
+    </div>
+    <div class="app-shell">
+      <aside class="sidebar">
+        <a class="brand" href="#overview" aria-label="Hugger Tailoring '76, overview">
+          <img class="brand-logo" src="logo.jpg" alt="" width="52" height="52">
+          <span class="brand-name">Hugger<b>.</b></span>
+        </a>
+
+        <div class="workspace-label">Main menu</div>
+        <nav class="main-nav" aria-label="Main navigation">
+          <a class="nav-link active" href="#overview" aria-current="page">
+            <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span> Overview
+          </a>
+          <a class="nav-link" href="#inventory">
+            <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></svg></span> Inventory
+            <span class="nav-count" id="nav-item-count">0</span>
+          </a>
+          <a class="nav-link" href="#clients">
+            <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/></svg></span> Clients
+            <span class="nav-count" id="nav-client-count">0</span>
+          </a>
+          <a class="nav-link" href="#people">
+            <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5h8l1.5 3-2.5 1.5V20.5H9V8L6.5 6.5z"/><path d="M10 3.5c.3 1.3 1 2 2 2s1.7-.7 2-2"/><path d="M11 11h2M11 14h2"/></svg></span> People
+            <span class="nav-count" id="nav-people-count">0</span>
+          </a>
+          <a class="nav-link" href="#activity">
+            <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span> Stock activity
+          </a>
+        </nav>
+
+        <div class="workspace-label workspace-label-2">Workroom</div>
+        <div class="side-note"><b>Est. 1976</b> · Uniforms &amp; custom tailoring, Philippines</div>
+
+        <div class="sidebar-bottom">
+          <button class="side-action" id="lock-button" type="button" hidden title="Lock the system">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4M6 12h10"/></svg>
+            <span>Lock</span>
+          </button>
+        </div>
+      </aside>
+
+      <main class="main-content" id="main-content">
+        <header class="topbar">
+          <div class="welcome">
+            <span id="page-eyebrow">Welcome back</span>
+            <h1 id="page-title">Hugger Tailoring ’76</h1>
+          </div>
+          <div class="topbar-actions">
+            <label class="global-search">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+              <span class="sr-only">Search</span>
+              <input id="global-search" type="search" placeholder="Search here..." autocomplete="off">
+            </label>
+            <a class="icon-button notification-button" href="#inventory" aria-label="Low stock alerts" title="Low stock alerts">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg><i id="notification-dot"></i>
+            </a>
+            <span class="top-avatar" title="Hugger Tailoring ’76"><img src="logo.jpg" alt="" width="40" height="40"><i></i></span>
+          </div>
+        </header>
+
+        <div class="page-wrap">
+          <section class="page-heading">
+            <p class="page-subtitle" id="page-subtitle">Stock, payments and clients at a glance.</p>
+            <div class="heading-actions">
+              <div class="button-group" data-views="overview inventory clients activity client people">
+                <button class="button button-quiet" type="button" data-export-excel title="Download a formatted Excel report of this page"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg> Export Excel</button>
+                <button class="button button-quiet" id="export-button" type="button" data-views="inventory" title="Download materials as a plain CSV file">CSV</button>
+              </div>
+              <a class="button button-quiet" href="#clients" data-views="client"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg> All clients</a>
+              <button class="button button-quiet" type="button" id="edit-current-client" data-views="client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> Edit client</button>
+              <button class="button button-primary" type="button" data-open-person data-views="client people"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add person</button>
+              <button class="button button-primary" type="button" data-open-item data-views="overview inventory">
+                <svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add material
+              </button>
+              <button class="button button-primary" type="button" data-open-client data-views="clients">
+                <svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add client
+              </button>
+            </div>
+          </section>
+
+          <div class="view" data-view="overview">
+          <div class="dash-grid">
+            <div class="dash-main">
+              <section class="dash-top" aria-label="Summary">
+                <article class="hero-card">
+                  <div class="hero-top">
+                    <span class="hero-label">Payments collected</span>
+                    <div class="hero-value" id="stat-collected">₱0</div>
+                  </div>
+                  <div class="hero-foot">
+                    <div><small>Still to collect</small><strong id="stat-owed">₱0</strong></div>
+                    <a class="pill-button" href="#people">View people</a>
+                  </div>
+                </article>
+                <article class="mini-card">
+                  <header class="card-head"><span class="card-label">Materials tracked</span><a class="card-more" href="#inventory" aria-label="Open inventory">···</a></header>
+                  <div class="mini-value"><span id="stat-items">0</span><small>worth <b id="stat-value">₱0</b> · <b id="stat-low">0</b> low</small></div>
+                  <div class="mini-bars" id="mini-bars" role="img" aria-label="Stock level of each material"></div>
+                </article>
+              </section>
+
+              <section class="list-card">
+                <header class="card-head"><h2>Latest people</h2><a class="view-all" href="#people">View all <span aria-hidden="true">›</span></a></header>
+                <div class="person-list" id="recent-people"></div>
+              </section>
+          <section class="activity-section activity-inline">
+            <div class="activity-heading">
+              <div><h2>Recent activity</h2><p>The latest changes across your workroom.</p></div>
+              <a class="button button-quiet" href="#activity">See all activity →</a>
+            </div>
+            <div class="activity-card" id="activity-list"></div>
+          </section>
+            </div>
+
+            <aside class="dash-side">
+              <article class="calendar-card" id="calendar" aria-label="Calendar"></article>
+              <article class="team-card">
+                <header class="card-head"><h2>Active clients <span class="count-badge" id="stat-clients">0</span></h2><a class="card-more" href="#clients" aria-label="Open clients">···</a></header>
+                <p class="team-foot" id="stat-clients-foot">Hospitals, schools &amp; more</p>
+                <div class="team-list" id="client-list"></div>
+              </article>
+            </aside>
+          </div>
+
+          <section class="dashboard" aria-label="Dashboard charts">
+            <article class="chart-card chart-card-wide">
+              <header class="chart-head">
+                <div><span class="chart-kicker">Stock movements · last 14 days</span><h3 id="movement-title">No stock movements yet</h3></div>
+                <div class="chart-legend" aria-label="Legend">
+                  <span><i class="key key-received"></i>Received</span>
+                  <span><i class="key key-used"></i>Used</span>
+                </div>
+              </header>
+              <div class="movement-chart" id="movement-chart" role="img" aria-label="Column chart of stock receipts and usages per day"></div>
+              <details class="chart-table"><summary>View as table</summary><div id="movement-table"></div></details>
+            </article>
+
+            <article class="chart-card">
+              <header class="chart-head">
+                <div><span class="chart-kicker">Stock value by category</span><h3 id="value-title">No materials yet</h3></div>
+              </header>
+              <div class="hbars" id="value-chart"></div>
+              <details class="chart-table"><summary>View as table</summary><div id="value-table"></div></details>
+            </article>
+
+            <article class="chart-card">
+              <header class="chart-head">
+                <div><span class="chart-kicker">Stock against minimum</span><h3 id="cover-title">No materials yet</h3></div>
+                <span class="chart-note">Line marks the minimum · bar ends at 2×</span>
+              </header>
+              <div class="hbars" id="cover-chart"></div>
+              <details class="chart-table"><summary>View as table</summary><div id="cover-table"></div></details>
+            </article>
+
+            <article class="chart-card chart-card-wide">
+              <header class="chart-head">
+                <div><span class="chart-kicker">Clients by type</span><h3 id="clients-chart-title">No clients yet</h3></div>
+                <div class="chart-legend" aria-label="Legend">
+                  <span><i class="key key-active"></i>Active</span>
+                  <span><i class="key key-prospect"></i>Prospect</span>
+                  <span><i class="key key-inactive"></i>Inactive</span>
+                </div>
+              </header>
+              <div class="hbars" id="clients-chart"></div>
+              <details class="chart-table"><summary>View as table</summary><div id="clients-chart-table"></div></details>
+            </article>
+          </section>
+          <div class="chart-tip" id="chart-tip" role="tooltip" hidden></div>
+
+          </div>
+
+          <div class="view" data-view="inventory" hidden>
+          <section class="inventory-section">
+            <div class="inventory-card">
+              <div class="table-toolbar">
+                <div class="filter-tabs" role="group" aria-label="Filter inventory">
+                  <button class="filter-tab active" type="button" data-filter="all" aria-pressed="true">All materials <span id="all-count">0</span></button>
+                  <button class="filter-tab" type="button" data-filter="low" aria-pressed="false">Running low <span id="low-count">0</span></button>
+                </div>
+                <div class="toolbar-controls">
+                  <label class="search-box">
+                    <span aria-hidden="true">⌕</span>
+                    <input id="search-input" type="search" placeholder="Search materials..." aria-label="Search materials">
+                    <kbd>/</kbd>
+                  </label>
+                  <label class="select-wrap">
+                    <span class="sr-only">Filter by category</span>
+                    <select id="category-filter" aria-label="Filter by category"><option value="all">All categories</option></select>
+                    <span class="select-caret" aria-hidden="true">⌄</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">MATERIAL</th>
+                      <th scope="col">CATEGORY</th>
+                      <th scope="col">LOCATION</th>
+                      <th scope="col">IN STOCK</th>
+                      <th scope="col">UNIT COST</th>
+                      <th scope="col">STATUS</th>
+                      <th scope="col"><span class="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="inventory-body"></tbody>
+                </table>
+                <div class="empty-state" id="empty-state" hidden>
+                  <span class="empty-icon" aria-hidden="true">⌕</span>
+                  <strong>No materials found</strong>
+                  <p>Try a different search, or add a new material to your workroom.</p>
+                  <button class="button button-secondary" type="button" data-open-item>Add a material</button>
+                </div>
+              </div>
+              <div class="table-footer">
+                <span id="table-count">Showing 0 materials</span>
+                <span class="footer-note"><span class="status-dot dot-green"></span> Stock updates as you work</span>
+              </div>
+            </div>
+          </section>
+          </div>
+
+          <div class="view" data-view="clients" hidden>
+          <section class="inventory-section clients-section">
+            <div class="inventory-card">
+              <div class="table-toolbar">
+                <div class="filter-tabs client-tabs" id="client-tabs" role="group" aria-label="Filter clients by type"></div>
+                <div class="toolbar-controls">
+                  <label class="search-box">
+                    <span aria-hidden="true">⌕</span>
+                    <input id="client-search" type="search" placeholder="Search clients..." aria-label="Search clients">
+                  </label>
+                  <label class="select-wrap">
+                    <span class="sr-only">Filter by status</span>
+                    <select id="client-status-filter" aria-label="Filter by status">
+                      <option value="all">All statuses</option><option value="Active">Active</option><option value="Prospect">Prospect</option><option value="Inactive">Inactive</option>
+                    </select>
+                    <span class="select-caret" aria-hidden="true">⌄</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="table-scroll">
+                <table class="clients-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">CLIENT</th>
+                      <th scope="col">TYPE</th>
+                      <th scope="col">TO MAKE</th>
+                      <th scope="col">CONTACT</th>
+                      <th scope="col">PHONE / EMAIL</th>
+                      <th scope="col">STATUS</th>
+                      <th scope="col"><span class="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="clients-body"></tbody>
+                </table>
+                <div class="empty-state" id="clients-empty" hidden>
+                  <span class="empty-icon" aria-hidden="true">◉</span>
+                  <strong>No clients found</strong>
+                  <p>Add the hospitals, schools and businesses you sew for.</p>
+                  <button class="button button-secondary" type="button" data-open-client>Add a client</button>
+                </div>
+              </div>
+              <div class="table-footer">
+                <span><span id="clients-count">Showing 0 clients</span> <strong class="to-make-total" id="clients-to-make"></strong></span>
+                <span class="footer-note" id="sync-note"><span class="status-dot dot-green"></span> Saved on this device</span>
+              </div>
+            </div>
+          </section>
+          </div>
+
+          <div class="view" data-view="client" hidden>
+          <section class="stats-grid client-stats" id="client-stats" aria-label="Order summary"></section>
+          <section class="inventory-section">
+            <div class="inventory-card">
+              <div class="table-toolbar">
+                <div class="filter-tabs" id="course-tabs" role="group" aria-label="Filter by field or course"></div>
+                <div class="toolbar-controls">
+                  <label class="search-box">
+                    <span aria-hidden="true">⌕</span>
+                    <input id="people-search" type="search" placeholder="Search people..." aria-label="Search people">
+                  </label>
+                  <label class="select-wrap">
+                    <span class="sr-only">Filter by payment</span>
+                    <select id="people-payment-filter" aria-label="Filter by payment">
+                      <option value="all">All payments</option><option value="GCash">GCash</option><option value="Cash">Cash</option><option value="balance">With balance</option><option value="paid">Fully paid</option>
+                    </select>
+                    <span class="select-caret" aria-hidden="true">⌄</span>
+                  </label>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="people-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">NAME</th>
+                      <th scope="col">FIELD / COURSE</th>
+                      <th scope="col">QTY</th>
+                      <th scope="col">MEASUREMENTS</th>
+                      <th scope="col">PAYMENT</th>
+                      <th scope="col"><span class="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="people-body"></tbody>
+                </table>
+                <div class="empty-state" id="people-empty" hidden>
+                  <span class="empty-icon" aria-hidden="true">+</span>
+                  <strong>No people yet</strong>
+                  <p>Add each person with their measurements, field or course, and payment.</p>
+                  <button class="button button-primary" type="button" data-open-person>Add a person</button>
+                </div>
+              </div>
+              <div class="table-footer"><span id="people-count">0 people</span><span id="people-totals"></span></div>
+            </div>
+          </section>
+          </div>
+
+          <div class="view" data-view="people" hidden>
+          <section class="stats-grid client-stats" id="all-people-stats" aria-label="People summary"></section>
+          <section class="inventory-section">
+            <div class="inventory-card">
+              <div class="table-toolbar">
+                <div class="filter-tabs" id="all-people-tabs" role="group" aria-label="Filter people"></div>
+                <div class="toolbar-controls toolbar-wrap">
+                  <label class="search-box">
+                    <span aria-hidden="true">⌕</span>
+                    <input id="all-people-search" type="search" placeholder="Search name, course, GCash ref..." aria-label="Search people">
+                  </label>
+                  <label class="select-wrap">
+                    <span class="sr-only">Filter by client</span>
+                    <select id="all-people-client" aria-label="Filter by client"><option value="all">All clients</option></select>
+                    <span class="select-caret" aria-hidden="true">⌄</span>
+                  </label>
+                  <label class="select-wrap">
+                    <span class="sr-only">Filter by field or course</span>
+                    <select id="all-people-course" aria-label="Filter by field or course"><option value="all">All courses</option></select>
+                    <span class="select-caret" aria-hidden="true">⌄</span>
+                  </label>
+                  <label class="select-wrap">
+                    <span class="sr-only">Filter by payment method</span>
+                    <select id="all-people-payment" aria-label="Filter by payment method"><option value="all">Cash &amp; GCash</option><option value="Cash">Cash</option><option value="GCash">GCash</option></select>
+                    <span class="select-caret" aria-hidden="true">⌄</span>
+                  </label>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="people-table all-people-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">NAME</th>
+                      <th scope="col">CLIENT</th>
+                      <th scope="col">QTY</th>
+                      <th scope="col">FIELD / COURSE</th>
+                      <th scope="col">MEASUREMENTS</th>
+                      <th scope="col">PAYMENT</th>
+                      <th scope="col"><span class="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="all-people-body"></tbody>
+                </table>
+                <div class="empty-state" id="all-people-empty" hidden>
+                  <span class="empty-icon" aria-hidden="true">+</span>
+                  <strong id="all-people-empty-title">No people yet</strong>
+                  <p id="all-people-empty-text">Add the people you're sewing for, with their measurements and payment.</p>
+                  <button class="button button-primary" type="button" data-open-person>Add a person</button>
+                </div>
+              </div>
+              <div class="table-footer"><span id="all-people-count">0 people</span><span id="all-people-totals"></span></div>
+            </div>
+          </section>
+          </div>
+
+          <div class="view" data-view="activity" hidden>
+          <section class="activity-section activity-page">
+            <div class="inventory-card">
+              <div class="table-toolbar">
+                <div class="filter-tabs" id="activity-tabs" role="group" aria-label="Filter activity"></div>
+                <span class="activity-live"><i></i> LIVE LOG</span>
+              </div>
+              <div class="activity-log" id="activity-log"></div>
+              <div class="table-footer"><span id="activity-count">0 entries</span><span class="footer-note">Keeps the latest 200 changes</span></div>
+            </div>
+          </section>
+          </div>
+          <footer class="page-footer"><span>Made for the makers.</span><span>Hugger Inventory <b>·</b> <span id="footer-year"></span></span></footer>
+        </div>
+      </main>
+    </div>
+
+    <dialog class="app-dialog" id="item-dialog" aria-labelledby="item-dialog-title">
+      <form id="item-form">
+        <div class="dialog-header">
+          <div><div class="eyebrow"><span class="eyebrow-line"></span> WORKROOM STOCK</div><h2 id="item-dialog-title">Add a material</h2></div>
+          <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
+        </div>
+        <input id="item-id" type="hidden">
+        <div class="form-grid">
+          <label class="field field-wide">Material name <span class="required-mark">*</span><input id="item-name" name="name" required maxlength="70" placeholder="e.g. Linen, natural"></label>
+          <label class="field">Category <span class="required-mark">*</span>
+            <select id="item-category" name="category" required>
+              <option value="Fabric">Fabric</option><option value="Thread">Thread</option><option value="Notions">Notions</option><option value="Interfacing">Interfacing</option><option value="Packaging">Packaging</option><option value="Other">Other</option>
+            </select>
+          </label>
+          <label class="field">Color / variant<input id="item-variant" name="variant" maxlength="50" placeholder="e.g. Natural"></label>
+          <label class="field">Quantity <span class="required-mark">*</span><input id="item-quantity" name="quantity" type="number" min="0" step="0.01" required placeholder="0"></label>
+          <label class="field">Unit <span class="required-mark">*</span>
+            <select id="item-unit" name="unit" required>
+              <option value="m">meters (m)</option><option value="yd">yards (yd)</option><option value="pcs">pieces (pcs)</option><option value="spools">spools</option><option value="rolls">rolls</option><option value="cones">cones</option><option value="kg">kilograms (kg)</option><option value="boxes">boxes</option>
+            </select>
+          </label>
+          <label class="field">Minimum stock<input id="item-minimum" name="minimum" type="number" min="0" step="0.01" placeholder="0"></label>
+          <label class="field">Unit cost (₱)<input id="item-cost" name="cost" type="number" min="0" step="0.01" placeholder="0.00"></label>
+          <label class="field field-wide">Storage location<input id="item-location" name="location" maxlength="50" placeholder="e.g. Shelf A · Bolt rack"></label>
+        </div>
+        <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit" id="save-item-button">Save material</button></div>
+      </form>
+    </dialog>
+
+    <dialog class="app-dialog adjustment-dialog" id="adjust-dialog" aria-labelledby="adjust-dialog-title">
+      <form id="adjust-form">
+        <div class="dialog-header">
+          <div><div class="eyebrow"><span class="eyebrow-line"></span> STOCK MOVEMENT</div><h2 id="adjust-dialog-title">Adjust stock</h2><p class="dialog-subtitle" id="adjust-item-name"></p></div>
+          <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
+        </div>
+        <input id="adjust-item-id" type="hidden">
+        <div class="adjustment-balance"><span>Available now</span><strong id="adjust-available">0</strong></div>
+        <div class="movement-switch" role="group" aria-label="Movement type">
+          <button class="movement-option active" type="button" data-movement="in">↑ Receive stock</button>
+          <button class="movement-option" type="button" data-movement="out">↓ Use stock</button>
+        </div>
+        <input id="adjust-direction" type="hidden" value="in">
+        <label class="field adjustment-quantity">Quantity <span class="required-mark">*</span><div class="quantity-input"><input id="adjust-quantity" type="number" min="0.01" step="0.01" required placeholder="0"><span id="adjust-unit"></span></div></label>
+        <label class="field">Note (optional)<input id="adjust-note" maxlength="80" placeholder="e.g. Restocked from supplier"></label>
+        <p class="form-error" id="adjust-error" role="alert" hidden></p>
+        <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit" id="adjust-submit">Record movement</button></div>
+      </form>
+    </dialog>
+    <dialog class="app-dialog" id="client-dialog" aria-labelledby="client-dialog-title">
+      <form id="client-form">
+        <div class="dialog-header">
+          <div><div class="eyebrow"><span class="eyebrow-line"></span> CLIENT LIST</div><h2 id="client-dialog-title">Add a client</h2></div>
+          <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
+        </div>
+        <input id="client-id" type="hidden">
+        <div class="form-grid">
+          <label class="field field-wide">Client name <span class="required-mark">*</span><input id="client-name" name="name" required maxlength="80" placeholder="e.g. Riverside General Hospital"></label>
+          <label class="field">Type <span class="required-mark">*</span>
+            <select id="client-type" name="type" required>
+              <option value="Hospital">Hospital</option><option value="School">School</option><option value="University">University / College</option><option value="Clinic">Clinic</option><option value="Hotel">Hotel</option><option value="Restaurant">Restaurant</option><option value="Corporate">Corporate</option><option value="Government">Government</option><option value="Other">Other</option>
+            </select>
+          </label>
+          <label class="field">Status
+            <select id="client-status" name="status">
+              <option value="Active">Active</option><option value="Prospect">Prospect</option><option value="Inactive">Inactive</option>
+            </select>
+          </label>
+          <label class="field">Contact person<input id="client-contact" name="contact" maxlength="60" placeholder="e.g. Ana Cruz, head nurse"></label>
+          <label class="field">Phone<input id="client-phone" name="phone" type="tel" maxlength="30" placeholder="e.g. 0917 123 4567"></label>
+          <label class="field field-wide">Email<input id="client-email" name="email" type="email" maxlength="80" placeholder="e.g. purchasing@example.org"></label>
+          <label class="field field-wide">Address<input id="client-address" name="address" maxlength="120" placeholder="Street, city"></label>
+          <label class="field">Quantity to make (pcs)<input id="client-quantity" name="quantity" type="number" min="0" step="1" inputmode="numeric" placeholder="e.g. 120"></label>
+          <label class="field">What you make for them<input id="client-notes" name="notes" maxlength="140" placeholder="e.g. Scrubs and lab coats, about 120 sets a year"></label>
+        </div>
+        <p class="form-error" id="client-delete-confirm" role="alert" hidden>Delete this client for good? Click Delete again to confirm.</p>
+        <div class="dialog-actions"><button class="button button-danger" type="button" id="client-delete" hidden>Delete</button><span class="actions-spacer"></span><button class="button button-secondary" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit" id="save-client-button">Save client</button></div>
+      </form>
+    </dialog>
+    <dialog class="app-dialog person-dialog" id="person-dialog" aria-labelledby="person-dialog-title">
+      <form id="person-form" novalidate>
+        <div class="dialog-header">
+          <div><div class="eyebrow"><span class="eyebrow-line"></span> <span id="person-dialog-client">CLIENT</span></div><h2 id="person-dialog-title">Add a person</h2></div>
+          <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
+        </div>
+        <input id="person-id" type="hidden">
+        <div class="form-grid form-grid-3">
+          <label class="field field-wide">Client <span class="required-mark">*</span>
+            <select id="person-client" name="clientId" required></select>
+          </label>
+          <label class="field field-wide">Full name <span class="required-mark">*</span><input id="person-name" name="name" required maxlength="80" placeholder="e.g. Juan Dela Cruz"></label>
+          <label class="field">Field / course<input id="person-course" name="course" maxlength="60" list="course-options" placeholder="e.g. BS Nursing, STEM, Grade 7"></label>
+          <label class="field">Size
+            <select id="person-size" name="size">
+              <option value="">—</option><option>XS</option><option>S</option><option>M</option><option>L</option><option>XL</option><option>2XL</option><option>3XL</option><option>Custom</option>
+            </select>
+          </label>
+          <label class="field">Quantity (pcs) <span class="required-mark">*</span><input id="person-quantity" name="quantity" type="number" min="0" step="1" inputmode="numeric" required value="1"></label>
+        </div>
+
+        <fieldset class="form-section">
+          <legend>Measurements</legend>
+          <div class="measure-unit" role="group" aria-label="Measurement unit">
+            <label><input type="radio" name="unit" value="in" checked> inches</label>
+            <label><input type="radio" name="unit" value="cm"> cm</label>
+          </div>
+          <div class="measure-grid" id="measure-grid"></div>
+        </fieldset>
+
+        <fieldset class="form-section">
+          <legend>Payment</legend>
+          <div class="form-grid form-grid-3">
+            <div class="field">Method
+              <div class="pay-switch" role="group" aria-label="Payment method">
+                <label><input type="radio" name="payment" value="Cash" checked> Cash</label>
+                <label><input type="radio" name="payment" value="GCash"> GCash</label>
+              </div>
+            </div>
+            <label class="field">Amount due (₱)<input id="person-amount-due" name="amountDue" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label>
+            <label class="field">Amount paid (₱)<input id="person-amount-paid" name="amountPaid" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label>
+            <label class="field field-wide" id="gcash-ref-field" hidden>GCash reference no.<input id="person-gcash-ref" name="gcashRef" maxlength="30" inputmode="numeric" placeholder="13-digit reference from the GCash receipt"></label>
+          </div>
+          <p class="balance-line" id="person-balance"></p>
+        </fieldset>
+
+        <label class="field field-wide">Notes<input id="person-notes" name="notes" maxlength="140" placeholder="e.g. Left-handed, needs longer sleeves"></label>
+        <p class="form-error" id="person-error" role="alert" hidden></p>
+        <p class="form-error" id="person-delete-confirm" role="alert" hidden>Remove this person for good? Click Remove again to confirm.</p>
+        <div class="dialog-actions"><button class="button button-danger" type="button" id="person-delete" hidden>Remove</button><span class="actions-spacer"></span><button class="button button-secondary" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit" id="save-person-button">Save person</button></div>
+      </form>
+    </dialog>
+    <datalist id="course-options"></datalist>
+    <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>

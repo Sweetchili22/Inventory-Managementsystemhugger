@@ -1061,12 +1061,12 @@ function peopleStatsHtml(people, target, noTargetHint) {
       <div class="stat-foot">${numberFormat.format(people.filter((person) => person.status === "Received").length)} received · ${plural(new Set(people.map((person) => person.course).filter(Boolean)).size, "field / course", "fields / courses")}${missing ? ` · ${numberFormat.format(missing)} without measurements` : ""}</div>
     </article>
     <article class="stat-card">
-      <div class="stat-top"><span class="stat-label">Collected</span></div>
+      <div class="stat-top"><span class="stat-label">People payments</span></div>
       <div class="stat-value">${peso.format(paid)}</div>
       <div class="stat-foot">of ${peso.format(due)} due · ${numberFormat.format(gcash)} GCash · ${numberFormat.format(people.length - gcash)} Cash</div>
     </article>
     <article class="stat-card${balance > 0 ? " stat-card-alert" : ""}">
-      <div class="stat-top"><span class="stat-label">Balance</span></div>
+      <div class="stat-top"><span class="stat-label">People balance</span></div>
       <div class="stat-value">${peso.format(balance)}</div>
       <div class="stat-foot">${owing ? `${plural(owing, "person", "people")} still owe` : "Nobody owes anything"}</div>
     </article>`;

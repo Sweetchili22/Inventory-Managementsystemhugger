@@ -97,6 +97,7 @@ create table if not exists people (
   notes text not null default '',
   created_at bigint not null default 0
 );
+alter table people add column if not exists status text not null default 'Pending';
 create index if not exists people_client_id on people (client_id);
 alter table people enable row level security;
 grant select, insert, update, delete on people to authenticated;

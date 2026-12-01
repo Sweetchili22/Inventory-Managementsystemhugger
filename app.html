@@ -312,6 +312,11 @@
                     </select>
                     <span class="select-caret" aria-hidden="true">⌄</span>
                   </label>
+                  <label class="select-wrap">
+                    <span class="sr-only">Filter by status</span>
+                    <select id="people-status-filter" aria-label="Filter by received status"><option value="all">All statuses</option><option value="Received">Received</option><option value="Pending">Pending</option><option value="Not received">Not received</option></select>
+                    <span class="select-caret" aria-hidden="true">⌄</span>
+                  </label>
                 </div>
               </div>
               <div class="table-scroll">
@@ -323,6 +328,7 @@
                       <th scope="col">QTY</th>
                       <th scope="col">MEASUREMENTS</th>
                       <th scope="col">PAYMENT</th>
+                      <th scope="col">STATUS</th>
                       <th scope="col"><span class="sr-only">Actions</span></th>
                     </tr>
                   </thead>
@@ -366,6 +372,11 @@
                     <select id="all-people-payment" aria-label="Filter by payment method"><option value="all">Cash &amp; GCash</option><option value="Cash">Cash</option><option value="GCash">GCash</option></select>
                     <span class="select-caret" aria-hidden="true">⌄</span>
                   </label>
+                  <label class="select-wrap">
+                    <span class="sr-only">Filter by status</span>
+                    <select id="all-people-status" aria-label="Filter by received status"><option value="all">All statuses</option><option value="Received">Received</option><option value="Pending">Pending</option><option value="Not received">Not received</option></select>
+                    <span class="select-caret" aria-hidden="true">⌄</span>
+                  </label>
                 </div>
               </div>
               <div class="table-scroll">
@@ -378,6 +389,7 @@
                       <th scope="col">FIELD / COURSE</th>
                       <th scope="col">MEASUREMENTS</th>
                       <th scope="col">PAYMENT</th>
+                      <th scope="col">STATUS</th>
                       <th scope="col"><span class="sr-only">Actions</span></th>
                     </tr>
                   </thead>
@@ -534,6 +546,15 @@
             <label class="field field-wide" id="gcash-ref-field" hidden>GCash reference no.<input id="person-gcash-ref" name="gcashRef" maxlength="30" inputmode="numeric" placeholder="13-digit reference from the GCash receipt"></label>
           </div>
           <p class="balance-line" id="person-balance"></p>
+        </fieldset>
+
+        <fieldset class="form-section">
+          <legend>Status</legend>
+          <div class="status-switch" role="radiogroup" aria-label="Has this person received their order?">
+            <label class="opt-received"><input type="radio" name="status" value="Received"> <i aria-hidden="true"></i> Received</label>
+            <label class="opt-pending"><input type="radio" name="status" value="Pending" checked> <i aria-hidden="true"></i> Pending</label>
+            <label class="opt-not-received"><input type="radio" name="status" value="Not received"> <i aria-hidden="true"></i> Not received</label>
+          </div>
         </fieldset>
 
         <label class="field field-wide">Notes<input id="person-notes" name="notes" maxlength="140" placeholder="e.g. Left-handed, needs longer sleeves"></label>

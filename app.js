@@ -360,6 +360,9 @@ async function onSignedIn() {
     channel.on("postgres_changes", { event: "*", schema: "public", table }, () => scheduleRefresh(table));
   }
   channel.subscribe();
+  // Website orders & products (website.js) start once staff are signed in.
+  window.HuggerApp.signedIn = true;
+  window.dispatchEvent(new CustomEvent("hugger:signedin"));
 }
 
 // Not unlocked yet: go to the PIN page (index.html).
@@ -662,7 +665,8 @@ const PAGES = {
   inventory: { title: "Inventory", eyebrow: "Workroom stock", subtitle: "Every fabric, thread and notion, with what's running low.", search: "Search materials..." },
   clients: { title: "Clients", eyebrow: "Who we sew for", subtitle: "Hospitals, schools and the other teams we dress.", search: "Search clients..." },
   people: { title: "People", eyebrow: "Walk-in customers", subtitle: "Walk-in orders and payments, kept separate from client projects.", search: "Search walk-ins..." },
-  activity: { title: "Stock activity", eyebrow: "Live log", subtitle: "Every delivery, usage and change, newest first.", search: "Search people..." }
+  activity: { title: "Stock activity", eyebrow: "Live log", subtitle: "Every delivery, usage and change, newest first.", search: "Search people..." },
+  website: { title: "Website", eyebrow: "Online shop", subtitle: "Orders and quote requests from the website, and the products it shows.", search: "Search orders..." }
 };
 let currentPage = "overview";
 
@@ -2040,6 +2044,17 @@ $("#calendar").addEventListener("click", (event) => {
 $("#lock-button").addEventListener("click", async () => {
   try { await sb?.auth.signOut(); } finally { window.location.replace("index.html"); }
 });
+
+// Small bridge so website.js (online orders & products) can reuse the app's
+// Supabase session, toasts and People records.
+window.HuggerApp = {
+  signedIn: false,
+  get sb() { return sb; },
+  get state() { return state; },
+  get mode() { return mode; },
+  showToast, escapeHtml, peso, numberFormat, newId, normalizePerson, replaceById, addActivity, persist, render
+};
+
 showPage();
 $("#footer-year").textContent = new Date().getFullYear();
 setSyncNote(mode);

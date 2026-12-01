@@ -78,6 +78,9 @@ try {
   await client.connect();
   console.log("Connected. Creating tables…");
   await client.query(sql);
+  // Website connection: online orders, quotes and the website catalogue.
+  await client.query(await readFile(new URL("./website.sql", import.meta.url), "utf8"));
+  console.log("Website tables ready: web_orders, web_products (+ product-images storage).");
   const { rows } = await client.query(`
     select t.table_name,
            (select count(*) from information_schema.columns c where c.table_name = t.table_name and c.table_schema = 'public') as columns

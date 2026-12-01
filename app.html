@@ -15,6 +15,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
     <script src="supabase-config.js"></script>
     <script src="app.js" defer></script>
+    <script src="website.js" defer></script>
   </head>
   <body>
     <div class="splash" id="splash" role="status" aria-label="Loading your workroom">
@@ -48,6 +49,10 @@
           </a>
           <a class="nav-link" href="#activity">
             <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span> Stock activity
+          </a>
+          <a class="nav-link" href="#website">
+            <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg></span> Website
+            <span class="nav-count nav-count-alert" id="nav-web-count" hidden>0</span>
           </a>
         </nav>
 
@@ -413,6 +418,85 @@
             </div>
           </section>
           </div>
+
+          <!-- WEBSITE: online orders, quotes and the website catalogue (website.js) -->
+          <div class="view" data-view="website" hidden>
+          <div class="web-setup" id="web-setup" hidden>
+            <strong>One-time setup needed</strong>
+            <p>The website tables aren't in Supabase yet. Run <code>npm run db:setup</code>, or open Supabase → SQL Editor, paste the contents of <code>supabase/website.sql</code> and press Run. Then reload this page.</p>
+          </div>
+          <section class="stats-grid client-stats" id="web-stats" aria-label="Website summary"></section>
+          <div class="web-switch" role="tablist" aria-label="Website section">
+            <button type="button" role="tab" class="active" data-web-tab="orders" aria-selected="true">Orders &amp; quotes</button>
+            <button type="button" role="tab" data-web-tab="products" aria-selected="false">Products on website</button>
+          </div>
+
+          <section class="inventory-section" data-web-panel="orders">
+            <div class="inventory-card">
+              <div class="table-toolbar">
+                <div class="filter-tabs" id="web-order-tabs" role="group" aria-label="Filter orders by status"></div>
+                <div class="toolbar-controls toolbar-wrap">
+                  <label class="search-box">
+                    <span aria-hidden="true">⌕</span>
+                    <input id="web-order-search" type="search" placeholder="Search order no., name, phone..." aria-label="Search website orders">
+                  </label>
+                  <label class="select-wrap">
+                    <span class="sr-only">Filter by type</span>
+                    <select id="web-order-kind" aria-label="Filter by type"><option value="all">Orders &amp; quotes</option><option value="order">Orders only</option><option value="quote">Quote requests only</option></select>
+                    <span class="select-caret" aria-hidden="true">⌄</span>
+                  </label>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="web-orders-table">
+                  <thead><tr>
+                    <th scope="col">ORDER</th><th scope="col">CUSTOMER</th><th scope="col">ITEMS</th>
+                    <th scope="col" class="num">TOTAL</th><th scope="col">PAYMENT</th><th scope="col">STATUS</th>
+                    <th scope="col"><span class="sr-only">Actions</span></th>
+                  </tr></thead>
+                  <tbody id="web-orders-body"></tbody>
+                </table>
+                <div class="empty-state" id="web-orders-empty" hidden>
+                  <span class="empty-icon" aria-hidden="true">✓</span>
+                  <strong>No website orders yet</strong>
+                  <p>Orders and quote requests placed on the website appear here instantly.</p>
+                </div>
+              </div>
+              <div class="table-footer"><span id="web-orders-count">0 orders</span><span class="footer-note">Live from the website</span></div>
+            </div>
+          </section>
+
+          <section class="inventory-section" data-web-panel="products" hidden>
+            <div class="inventory-card">
+              <div class="table-toolbar">
+                <div class="filter-tabs" id="web-product-tabs" role="group" aria-label="Filter products"></div>
+                <div class="toolbar-controls toolbar-wrap">
+                  <label class="search-box">
+                    <span aria-hidden="true">⌕</span>
+                    <input id="web-product-search" type="search" placeholder="Search products..." aria-label="Search website products">
+                  </label>
+                  <button class="button button-primary" type="button" id="web-add-product"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add product</button>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="web-products-table">
+                  <thead><tr>
+                    <th scope="col">PRODUCT</th><th scope="col">CATEGORY</th><th scope="col" class="num">PRICE</th>
+                    <th scope="col">READY-MADE SIZES</th><th scope="col">ON WEBSITE</th>
+                    <th scope="col"><span class="sr-only">Actions</span></th>
+                  </tr></thead>
+                  <tbody id="web-products-body"></tbody>
+                </table>
+                <div class="empty-state" id="web-products-empty" hidden>
+                  <span class="empty-icon" aria-hidden="true">+</span>
+                  <strong>No products yet</strong>
+                  <p>Add the uniforms and custom pieces you want to show on the website.</p>
+                </div>
+              </div>
+              <div class="table-footer"><span id="web-products-count">0 products</span><span class="footer-note">Changes show on the website within 2 minutes</span></div>
+            </div>
+          </section>
+          </div>
           <footer class="page-footer"><span>Made for the makers.</span><span>Hugger Inventory <b>·</b> <span id="footer-year"></span></span></footer>
         </div>
       </main>
@@ -553,6 +637,92 @@
       </form>
     </dialog>
     <datalist id="course-options"></datalist>
+
+    <!-- Website order details -->
+    <dialog class="app-dialog web-order-dialog" id="web-order-dialog" aria-labelledby="web-order-title">
+      <form id="web-order-form" novalidate>
+        <div class="dialog-header">
+          <div><div class="eyebrow"><span class="eyebrow-line"></span> <span id="web-order-kind-label">WEBSITE ORDER</span></div><h2 id="web-order-title">Order</h2></div>
+          <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
+        </div>
+        <div id="web-order-details"></div>
+
+        <fieldset class="form-section">
+          <legend>Manage</legend>
+          <div class="form-grid form-grid-3">
+            <label class="field">Order status
+              <select id="web-order-status" name="status"></select>
+            </label>
+            <label class="field">Payment
+              <select id="web-order-paystatus" name="payment_status"><option>Unpaid</option><option>Partly paid</option><option>Paid</option><option>Refunded</option></select>
+            </label>
+            <label class="field">Amount paid (₱)<input id="web-order-paid" name="amount_paid" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label>
+            <label class="field field-span-2">Final total (₱) <small class="field-hint">— after quoting / measuring</small><input id="web-order-final" name="final_total" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Leave blank to use the website total"></label>
+          </div>
+          <label class="field field-wide web-notes-field">Staff notes<input id="web-order-notes" name="admin_notes" maxlength="500" placeholder="e.g. Called 12/02, delivery ₱150, GCash ref 1234…"></label>
+        </fieldset>
+
+        <p class="form-error" id="web-order-delete-confirm" role="alert" hidden>Delete this order for good? Click Delete again to confirm.</p>
+        <div class="dialog-actions">
+          <button class="button button-danger" type="button" id="web-order-delete">Delete</button>
+          <button class="button button-quiet" type="button" id="web-order-to-people" title="Add this customer to People (walk-ins) to track the garment and payment">Add to People</button>
+          <span class="actions-spacer"></span>
+          <button class="button button-secondary" type="button" data-close-dialog>Close</button>
+          <button class="button button-primary" type="submit">Save</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Website product editor -->
+    <dialog class="app-dialog web-product-dialog" id="web-product-dialog" aria-labelledby="web-product-title">
+      <form id="web-product-form" novalidate>
+        <div class="dialog-header">
+          <div><div class="eyebrow"><span class="eyebrow-line"></span> WEBSITE PRODUCT</div><h2 id="web-product-title">Add a product</h2></div>
+          <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
+        </div>
+        <input id="web-product-id" type="hidden">
+        <div class="form-grid form-grid-3">
+          <label class="field field-wide">Product name <span class="required-mark">*</span><input id="wp-name" name="name" required maxlength="80" placeholder="e.g. Polo &amp; Blouse School Uniform"></label>
+          <label class="field">Section <span class="required-mark">*</span>
+            <select id="wp-collection" name="collection"><option value="uniforms">Uniforms</option><option value="custom">Custom tailoring</option></select>
+          </label>
+          <label class="field">Category <span class="required-mark">*</span><input id="wp-category" name="category" required maxlength="30" list="wp-categories" placeholder="e.g. School"></label>
+          <label class="field">Order on site<input id="wp-featured" name="featured" type="number" min="0" step="1" placeholder="1 = first"></label>
+          <label class="field">Price from (₱)<input id="wp-price" name="price" type="number" min="0" step="0.01" placeholder="0 = price on quotation"></label>
+          <label class="field">Per<input id="wp-unit" name="unit" maxlength="12" placeholder="e.g. set, pc (optional)"></label>
+          <label class="field">Highlight<input id="wp-note" name="note" maxlength="60" placeholder="e.g. Embroidered logo"></label>
+        </div>
+
+        <fieldset class="form-section">
+          <legend>Sizes &amp; options</legend>
+          <div class="form-grid">
+            <label class="field field-wide">Ready-made sizes available <small class="field-hint">— comma separated. Blank = standard sizes. Type <b>none</b> for custom-made only.</small><input id="wp-sizes" name="sizes" maxlength="120" placeholder="XS, S, M, L, XL, 2XL, 3XL"></label>
+            <label class="field field-wide">Out of stock sizes <small class="field-hint">— crossed out on the website</small><input id="wp-soldout" name="sold_out" maxlength="120" placeholder="e.g. XL, 2XL"></label>
+            <label class="field">Custom-made option
+              <span class="pay-switch" role="group"><label><input type="radio" name="custom" value="yes" checked> Offered</label><label><input type="radio" name="custom" value="no"> Not offered</label></span>
+            </label>
+            <label class="field">Measurements asked
+              <select id="wp-measure" name="measure"><option value="top">Top (barong, polo, blazer)</option><option value="bottom">Bottom (pants, skirt)</option><option value="full" selected>Full set (top + bottom)</option><option value="dress">Dress</option><option value="none">None</option></select>
+            </label>
+          </div>
+        </fieldset>
+
+        <fieldset class="form-section">
+          <legend>Photos</legend>
+          <div class="wp-photos" id="wp-photos"></div>
+          <label class="button button-quiet wp-upload">
+            <input type="file" id="wp-file" accept="image/*" multiple hidden> Upload photos
+          </label>
+          <p class="field-hint wp-photo-hint">First photo is the main one. Drag isn't needed — use ◀ ▶ to reorder. JPG or PNG, under 5 MB each.</p>
+        </fieldset>
+
+        <label class="field wp-visible"><input type="checkbox" id="wp-visible" name="visible" checked> Show this product on the website</label>
+        <p class="form-error" id="web-product-error" role="alert" hidden></p>
+        <p class="form-error" id="web-product-delete-confirm" role="alert" hidden>Delete this product from the website for good? Click Delete again to confirm. (Tip: untick "Show on website" to just hide it.)</p>
+        <div class="dialog-actions"><button class="button button-danger" type="button" id="web-product-delete" hidden>Delete</button><span class="actions-spacer"></span><button class="button button-secondary" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit" id="web-product-save">Save product</button></div>
+      </form>
+    </dialog>
+    <datalist id="wp-categories"></datalist>
     <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
   </body>
 </html>

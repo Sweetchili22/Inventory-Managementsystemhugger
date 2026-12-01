@@ -100,7 +100,7 @@ function normalizePerson(person) {
     if (source[key] !== null && source[key] !== "" && Number.isFinite(value) && value > 0) measurements[key] = value;
   }
   return {
-    id: String(person.id), clientId: String(person.clientId), name: String(person.name),
+    id: String(person.id), clientId: person.clientId ? String(person.clientId) : "", name: String(person.name),
     course: String(person.course ?? ""), size: String(person.size ?? ""),
     quantity: Math.round(number(person.quantity, 1)),
     unit: person.unit === "cm" ? "cm" : "in",
@@ -108,13 +108,15 @@ function normalizePerson(person) {
     payment: PAYMENT_METHODS.includes(person.payment) ? person.payment : "Cash",
     status: GARMENT_STATUSES.includes(person.status) ? person.status : "Pending",
     amountDue: money2(number(person.amountDue)), amountPaid: money2(number(person.amountPaid)),
-    gcashRef: String(person.gcashRef ?? ""), notes: String(person.notes ?? ""),
+    gcashRef: String(person.gcashRef ?? ""), receiptNo: String(person.receiptNo ?? ""), notes: String(person.notes ?? ""),
     createdAt: number(person.createdAt, Date.now())
   };
 }
 const GARMENT_STATUSES = ["Received", "Pending", "Not received"];
 const statusKey = (status) => status === "Received" ? "received" : status === "Not received" ? "not-received" : "pending";
 const statusPill = (person) => `<span class="garment-pill garment-${statusKey(person.status)}">${escapeHtml(person.status)}</span>`;
+const isWalkIn = (person) => !person.clientId;
+const walkIns = () => state.people.filter(isWalkIn);
 const balanceOf = (person) => money2(Math.max(0, person.amountDue - person.amountPaid));
 function isValidEntry(entry) {
   return entry && isText(entry.text) && isText(entry.type) && Number.isFinite(entry.at);
@@ -246,6 +248,7 @@ async function persist(ops) {
     showToast(code === "invalid_argument" ? "You have view-only access, so this change wasn't saved."
       : code === "quota_exceeded" ? "Storage is full. Remove some old records and try again."
       : error?.status === "42501" ? "Your account isn't allowed to change this data."
+      : code === "supabase" && /client_id/.test(error.message || "") ? "Walk-in customers need a one-time database update: run npm run db:setup, then try again."
       : code === "supabase" ? `Supabase couldn't save this change: ${error.message}`
       : "Couldn't save this change. Check your connection and try again.");
     if (mode === "supabase") refreshAll();
@@ -269,7 +272,7 @@ const fromRows = {
   people: (rows) => rows.map((row) => normalizePerson({
     id: toText(row.id), clientId: toText(row.client_id), name: toText(row.name), course: row.course, size: row.size,
     quantity: row.quantity, unit: row.unit, measurements: row.measurements, payment: row.payment_method,
-    amountDue: row.amount_due, amountPaid: row.amount_paid, gcashRef: row.gcash_ref, notes: row.notes, createdAt: row.created_at,
+    amountDue: row.amount_due, amountPaid: row.amount_paid, gcashRef: row.gcash_ref, receiptNo: row.receipt_no, notes: row.notes, createdAt: row.created_at,
     status: row.status
   })).filter(isValidPerson)
 };
@@ -277,9 +280,9 @@ const fromRows = {
 const toRows = {
   clients: ({ projectAmount, amountCollected, ...rest }) => ({ ...rest, project_amount: projectAmount || 0, amount_collected: amountCollected || 0 }),
   people: (person) => ({
-    id: person.id, client_id: person.clientId, name: person.name, course: person.course, size: person.size,
+    id: person.id, client_id: person.clientId || null, name: person.name, course: person.course, size: person.size,
     quantity: person.quantity, unit: person.unit, measurements: person.measurements, payment_method: person.payment,
-    amount_due: person.amountDue, amount_paid: person.amountPaid, gcash_ref: person.gcashRef, notes: person.notes, created_at: person.createdAt, status: person.status
+    amount_due: person.amountDue, amount_paid: person.amountPaid, gcash_ref: person.gcashRef, receipt_no: person.receiptNo, notes: person.notes, created_at: person.createdAt, status: person.status
   })
 };
 
@@ -298,7 +301,7 @@ async function refreshAll() {
     await refreshTable("people").catch((error) => {
       console.warn("People table not available yet.", error);
       state.people = [];
-      if (!refreshAll.warned) showToast("To save people and measurements, run npm run db:setup once (adds the People table).");
+      if (!refreshAll.warned) showToast("To save people, run npm run db:setup once (adds the People table).");
       refreshAll.warned = true;
     });
     if (mode === "connecting") mode = "supabase";
@@ -510,7 +513,7 @@ function updateStats() {
     : "Hospitals, schools & more";
   $("#nav-item-count").textContent = numberFormat.format(state.items.length);
   $("#nav-client-count").textContent = numberFormat.format(state.clients.length);
-  $("#nav-people-count").textContent = numberFormat.format(state.people.length);
+  $("#nav-people-count").textContent = numberFormat.format(walkIns().length);
   $("#all-count").textContent = numberFormat.format(state.items.length);
   $("#low-count").textContent = numberFormat.format(lowCount);
   $("#notification-dot").hidden = lowCount === 0;
@@ -588,7 +591,7 @@ function renderClients() {
       <td><div class="contact-cell"><strong>${escapeHtml(client.contact || "—")}</strong><span>${escapeHtml(client.address)}</span></div></td>
       <td><div class="contact-cell"><strong>${escapeHtml(client.phone || "—")}</strong><span>${escapeHtml(client.email)}</span></div></td>
       <td><span class="status-pill ${statusClass}">${escapeHtml(client.status)}</span></td>
-      <td><div class="row-actions"><a class="row-action" href="${clientHref(client.id)}" title="People, measurements and payments">People <b>${numberFormat.format(peopleOf(client.id).length)}</b></a><button class="row-action edit-action" type="button" data-edit-client="${escapeHtml(client.id)}" aria-label="Edit ${escapeHtml(client.name)}" title="Edit client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div></td>
+      <td><div class="row-actions"><a class="row-action" href="${clientHref(client.id)}" title="People, orders and payments">People <b>${numberFormat.format(peopleOf(client.id).length)}</b></a><button class="row-action edit-action" type="button" data-edit-client="${escapeHtml(client.id)}" aria-label="Edit ${escapeHtml(client.name)}" title="Edit client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div></td>
     </tr>`;
   }).join("");
   elements.clientsEmpty.hidden = clients.length > 0 || mode === "connecting";
@@ -658,7 +661,7 @@ const PAGES = {
   overview: { title: "Overview", heading: "Hugger Tailoring ’76", eyebrow: "Welcome back", subtitle: "Payments, stock and clients at a glance.", search: "Search people..." },
   inventory: { title: "Inventory", eyebrow: "Workroom stock", subtitle: "Every fabric, thread and notion, with what's running low.", search: "Search materials..." },
   clients: { title: "Clients", eyebrow: "Who we sew for", subtitle: "Hospitals, schools and the other teams we dress.", search: "Search clients..." },
-  people: { title: "People", eyebrow: "Measurements & payments", subtitle: "Everyone we are sewing for, across all clients.", search: "Search people..." },
+  people: { title: "People", eyebrow: "Walk-in customers", subtitle: "Walk-in orders and payments, kept separate from client projects.", search: "Search walk-ins..." },
   activity: { title: "Stock activity", eyebrow: "Live log", subtitle: "Every delivery, usage and change, newest first.", search: "Search people..." }
 };
 let currentPage = "overview";
@@ -692,7 +695,7 @@ function showPage() {
   if (currentPage === "client") renderClientPage();
   if (currentPage === "people") renderPeoplePage();
   updatePersonButtons();
-  const exportLabel = { overview: "Export all (Excel)", inventory: "Export materials", clients: "Export clients", people: "Export people", client: "Export people", activity: "Export activity" }[currentPage] || "Export Excel";
+  const exportLabel = { overview: "Export all (Excel)", inventory: "Export materials", clients: "Export clients", people: "Export walk-ins", client: "Export people", activity: "Export activity" }[currentPage] || "Export Excel";
   document.querySelectorAll("[data-export-excel]").forEach((button) => { button.lastChild.textContent = ` ${exportLabel}`; });
 }
 
@@ -890,8 +893,8 @@ function renderRecentPeople() {
       : `<span class="state-pill state-owed">${peso.format(owed)} due</span>`;
     return `<a class="person-line" href="${client ? clientHref(client.id) : "#people"}">
       <span class="avatar-chip">${escapeHtml(initials(person.name))}</span>
-      <span class="person-main"><strong>${escapeHtml(person.name)}</strong><small>${escapeHtml(person.course || (person.size ? `Size ${person.size}` : "—"))}</small></span>
-      <span class="person-client">${escapeHtml(client ? client.name : "Unknown client")}</span>
+      <span class="person-main"><strong>${escapeHtml(person.name)}</strong><small>${escapeHtml(person.course || "—")}</small></span>
+      <span class="person-client">${escapeHtml(client ? client.name : "Walk-in")}</span>
       <span class="person-pay">${statusPill(person)} <small>${escapeHtml(person.payment)} · ${numberFormat.format(person.quantity)} pcs</small></span>
       ${pill}
     </a>`;
@@ -1008,14 +1011,14 @@ function updateClientHeading() {
   $("#page-title").textContent = title;
   $("#page-eyebrow").textContent = client ? `${safeType(client.type)} · ${client.status}` : "Client";
   $("#page-subtitle").textContent = client
-    ? [client.notes, client.contact, client.phone].filter(Boolean).join(" · ") || "People, measurements and payments for this client."
+    ? [client.notes, client.contact, client.phone].filter(Boolean).join(" · ") || "People, orders and payments for this client."
     : mode === "connecting" ? "" : "It may have been deleted. Go back to all clients.";
   document.title = `${title} · Hugger Tailoring '76`;
   $("#edit-current-client").hidden = !client;
   updatePersonButtons();
 }
 function updatePersonButtons() {
-  const canAdd = currentPage === "client" ? Boolean(currentClient()) : state.clients.length > 0;
+  const canAdd = currentPage === "client" ? Boolean(currentClient()) : true;
   document.querySelectorAll("[data-open-person]").forEach((button) => {
     button.disabled = !canAdd;
     button.title = canAdd ? "" : "Add a client first";
@@ -1039,26 +1042,30 @@ function projectCardHtml(client) {
 }
 
 function peopleStatsHtml(people, target, noTargetHint) {
+  const noTarget = target === null;
   const pieces = people.reduce((sum, person) => sum + person.quantity, 0);
   const due = people.reduce((sum, person) => sum + person.amountDue, 0);
   const paid = people.reduce((sum, person) => sum + person.amountPaid, 0);
   const balance = people.reduce((sum, person) => sum + balanceOf(person), 0);
   const gcash = people.filter((person) => person.payment === "GCash").length;
   const owing = people.filter((person) => balanceOf(person) > 0).length;
-  const missing = people.filter((person) => !measurementSummary(person)).length;
   const progress = target ? Math.min(100, pieces / target * 100) : 0;
   const over = target && pieces > target;
   return `
-    <article class="stat-card">
+    ${noTarget ? `<article class="stat-card">
+      <div class="stat-top"><span class="stat-label">Pieces ordered</span></div>
+      <div class="stat-value">${numberFormat.format(pieces)}</div>
+      <div class="stat-foot">${escapeHtml(noTargetHint)}</div>
+    </article>` : `<article class="stat-card">
       <div class="stat-top"><span class="stat-label">Pieces assigned</span></div>
       <div class="stat-value">${numberFormat.format(pieces)}<small class="stat-of"> / ${target ? numberFormat.format(target) : "—"}</small></div>
       <div class="progress${over ? " over" : ""}"><span style="width:${over ? 100 : progress}%"></span></div>
       <div class="stat-foot">${!target ? escapeHtml(noTargetHint) : over ? `${numberFormat.format(pieces - target)} pcs more than the total to make` : `${numberFormat.format(target - pieces)} pcs still to assign`}</div>
-    </article>
+    </article>`}
     <article class="stat-card">
       <div class="stat-top"><span class="stat-label">People</span></div>
       <div class="stat-value">${numberFormat.format(people.length)}</div>
-      <div class="stat-foot">${numberFormat.format(people.filter((person) => person.status === "Received").length)} received · ${plural(new Set(people.map((person) => person.course).filter(Boolean)).size, "field / course", "fields / courses")}${missing ? ` · ${numberFormat.format(missing)} without measurements` : ""}</div>
+      <div class="stat-foot">${numberFormat.format(people.filter((person) => person.status === "Received").length)} received · ${plural(new Set(people.map((person) => person.course).filter(Boolean)).size, "field / course", "fields / courses")}</div>
     </article>
     <article class="stat-card">
       <div class="stat-top"><span class="stat-label">People payments</span></div>
@@ -1077,16 +1084,14 @@ function personRow(person, withClient) {
   const owed = balanceOf(person);
   const payState = person.amountDue === 0 ? (person.amountPaid ? `Paid ${peso.format(person.amountPaid)}` : "No amount set")
     : owed === 0 ? `Paid ${peso.format(person.amountPaid)}` : `Balance ${peso.format(owed)}`;
-  const summary = measurementSummary(person);
   const client = withClient ? state.clients.find((entry) => entry.id === person.clientId) : null;
   const course = `<td>${person.course ? `<span class="category-pill">${escapeHtml(person.course)}</span>` : '<span class="muted-dash">—</span>'}</td>`;
   const qty = `<td class="to-make-cell"><strong>${numberFormat.format(person.quantity)}</strong> <small>pcs</small></td>`;
   const clientCell = `<td>${client ? `<a class="client-link client-link-small" href="${clientHref(client.id)}">${escapeHtml(client.name)}</a>` : '<span class="muted-dash">Unknown client</span>'}</td>`;
   return `<tr>
-    <td><div class="material-cell"><span class="material-swatch client-swatch">${escapeHtml(person.name.slice(0, 1).toUpperCase())}</span><span class="material-copy"><strong>${escapeHtml(person.name)}</strong><span>${escapeHtml([person.size && `Size ${person.size}`, person.notes].filter(Boolean).join(" · ") || "—")}</span></span></div></td>
+    <td><div class="material-cell"><span class="material-swatch client-swatch">${escapeHtml(person.name.slice(0, 1).toUpperCase())}</span><span class="material-copy"><strong>${escapeHtml(person.name)}</strong><span>${escapeHtml(person.notes || "—")}</span></span></div></td>
     ${withClient ? clientCell + qty + course : course + qty}
-    <td class="measure-cell">${summary ? escapeHtml(summary) : '<span class="missing-flag">No measurements yet</span>'}</td>
-    <td><div class="pay-cell"><span class="pay-pill pay-${person.payment.toLowerCase()}">${escapeHtml(person.payment)}</span><span class="${owed > 0 ? "owed" : "settled"}">${escapeHtml(payState)}</span></div></td>
+    <td><div class="pay-cell"><span class="pay-pill pay-${person.payment.toLowerCase()}">${escapeHtml(person.payment)}</span><span class="${owed > 0 ? "owed" : "settled"}">${escapeHtml(payState)}</span>${person.receiptNo ? `<span class="receipt-no">Receipt #${escapeHtml(person.receiptNo)}</span>` : ""}</div></td>
     <td>${statusPill(person)}</td>
     <td><div class="row-actions"><button class="row-action edit-action" type="button" data-edit-person="${escapeHtml(person.id)}" aria-label="Edit ${escapeHtml(person.name)}" title="Edit person"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div></td>
   </tr>`;
@@ -1097,8 +1102,7 @@ let activePeopleTab = "all";
 const PEOPLE_TABS = [
   { id: "all", label: "Everyone", test: () => true },
   { id: "balance", label: "With balance", test: (person) => balanceOf(person) > 0 },
-  { id: "paid", label: "Fully paid", test: (person) => person.amountDue > 0 && balanceOf(person) === 0 },
-  { id: "missing", label: "No measurements", test: (person) => !measurementSummary(person) }
+  { id: "paid", label: "Fully paid", test: (person) => person.amountDue > 0 && balanceOf(person) === 0 }
 ];
 
 function fillSelect(select, firstLabel, options) {
@@ -1110,32 +1114,28 @@ function fillSelect(select, firstLabel, options) {
 
 function renderPeoplePage() {
   if (currentPage !== "people") return;
-  const all = state.people;
-  $("#all-people-stats").innerHTML = peopleStatsHtml(all, totalToMake(state.clients.filter((client) => client.status !== "Inactive")), "Set each client's total to make");
-  fillSelect($("#all-people-client"), "All clients", [...state.clients].sort((x, y) => x.name.localeCompare(y.name)).map((client) => [client.id, client.name]));
+  const all = walkIns();
+  $("#all-people-stats").innerHTML = peopleStatsHtml(all, null, "Walk-in orders");
   fillSelect($("#all-people-course"), "All courses", [...new Set(all.map((person) => person.course).filter(Boolean))].sort((x, y) => x.localeCompare(y)).map((course) => [course, course]));
-  const clientFilter = $("#all-people-client").value;
   const courseFilter = $("#all-people-course").value;
   const paymentFilter = $("#all-people-payment").value;
   const statusFilter = $("#all-people-status").value;
   const query = $("#all-people-search").value.trim().toLocaleLowerCase();
-  const clientName = (id) => state.clients.find((client) => client.id === id)?.name || "";
-  const base = all.filter((person) => (clientFilter === "all" || person.clientId === clientFilter) &&
-    (courseFilter === "all" || person.course === courseFilter) &&
+  const base = all.filter((person) => (courseFilter === "all" || person.course === courseFilter) &&
     (paymentFilter === "all" || person.payment === paymentFilter) &&
     (statusFilter === "all" || person.status === statusFilter) &&
-    (!query || [person.name, person.course, person.size, person.notes, person.gcashRef, clientName(person.clientId)].join(" ").toLocaleLowerCase().includes(query)));
+    (!query || [person.name, person.course, person.notes, person.gcashRef, person.receiptNo].join(" ").toLocaleLowerCase().includes(query)));
   const tab = PEOPLE_TABS.find((item) => item.id === activePeopleTab) || PEOPLE_TABS[0];
   $("#all-people-tabs").innerHTML = PEOPLE_TABS.map((item) =>
     `<button class="filter-tab${item === tab ? " active" : ""}" aria-pressed="${item === tab}" type="button" data-people-tab="${item.id}">${item.label} <span>${numberFormat.format(base.filter(item.test).length)}</span></button>`).join("");
-  const shown = base.filter(tab.test).sort((x, y) => clientName(x.clientId).localeCompare(clientName(y.clientId)) || x.name.localeCompare(y.name));
+  const shown = base.filter(tab.test).sort((x, y) => y.createdAt - x.createdAt);
   lastShown.people = shown;
-  $("#all-people-body").innerHTML = shown.map((person) => personRow(person, true)).join("");
+  $("#all-people-body").innerHTML = shown.map((person) => personRow(person, false)).join("");
   $("#all-people-empty").hidden = shown.length > 0 || mode === "connecting";
-  $("#all-people-empty-title").textContent = all.length ? "Nobody matches these filters" : state.clients.length ? "No people yet" : "Add a client first";
-  $("#all-people-empty-text").textContent = all.length ? "Try another tab, client or course." : state.clients.length
-    ? "Add the people you are sewing for, with their measurements and payment." : "People belong to a client, such as a school or hospital. Add one on the Clients tab.";
-  $("#all-people-count").textContent = shown.length === all.length ? plural(all.length, "person", "people") : `${plural(shown.length, "person", "people")} of ${numberFormat.format(all.length)}`;
+  $("#all-people-empty-title").textContent = all.length ? "Nobody matches these filters" : "No walk-in customers yet";
+  $("#all-people-empty-text").textContent = all.length ? "Try another tab, course or status."
+    : "Add customers who walk in on their own. Orders for schools, hospitals and other clients go on each client's page.";
+  $("#all-people-count").textContent = shown.length === all.length ? plural(all.length, "walk-in customer") : `${plural(shown.length, "walk-in customer")} of ${numberFormat.format(all.length)}`;
   const pieces = shown.reduce((sum, person) => sum + person.quantity, 0);
   const balance = shown.reduce((sum, person) => sum + balanceOf(person), 0);
   $("#all-people-totals").innerHTML = shown.length ? `<strong>${numberFormat.format(pieces)} pcs</strong> · balance <strong>${escapeHtml(peso.format(balance))}</strong>` : "";
@@ -1168,7 +1168,7 @@ function renderClientPage() {
   const paymentFilter = $("#people-payment-filter").value;
   const statusFilter = $("#people-status-filter").value;
   const shown = people.filter((person) => {
-    const searchable = [person.name, person.course, person.size, person.notes, person.gcashRef].join(" ").toLocaleLowerCase();
+    const searchable = [person.name, person.course, person.notes, person.gcashRef, person.receiptNo].join(" ").toLocaleLowerCase();
     return (activeCourse === "all" || (person.course || "No course") === activeCourse) &&
       (paymentFilter === "all" || person.payment === paymentFilter ||
         (paymentFilter === "balance" && balanceOf(person) > 0) || (paymentFilter === "paid" && person.amountDue > 0 && balanceOf(person) === 0)) &&
@@ -1204,40 +1204,38 @@ function updatePaymentFields() {
   $("#person-balance").classList.toggle("owed", balance > 0);
 }
 
+let personWalkIn = false;
 function openPersonDialog(person) {
-  if (!state.clients.length) {
-    showToast("Add a client first: people belong to a client, such as a school or hospital.");
+  personWalkIn = person ? isWalkIn(person) : currentPage !== "client";
+  if (!personWalkIn && !state.clients.length) {
+    showToast("Add a client first.");
     return;
   }
   const sortedClients = [...state.clients].sort((x, y) => x.name.localeCompare(y.name));
-  const peopleClientFilter = $("#all-people-client").value;
-  const clientId = person?.clientId
-    || (currentPage === "client" && currentClient() ? currentClientId : "")
-    || (currentPage === "people" && peopleClientFilter !== "all" ? peopleClientFilter : "")
-    || sortedClients[0].id;
+  const clientId = person?.clientId || (currentPage === "client" && currentClient() ? currentClientId : "") || sortedClients[0]?.id || "";
   elements.personForm.reset();
   $("#person-client").innerHTML = sortedClients.map((client) => `<option value="${escapeHtml(client.id)}">${escapeHtml(client.name)}</option>`).join("");
   $("#person-client").value = clientId;
+  $("#person-client").closest("label").hidden = personWalkIn;
+  $("#person-client").required = !personWalkIn;
   updatePersonDialogClient();
   $("#person-id").value = person ? person.id : "";
-  $("#person-dialog-title").textContent = person ? "Edit person" : "Add a person";
+  $("#person-dialog-title").textContent = personWalkIn ? (person ? "Edit walk-in customer" : "Add a walk-in customer") : person ? "Edit person" : "Add a person";
   $("#save-person-button").textContent = person ? "Save changes" : "Save person";
   $("#person-error").hidden = true;
   $("#person-delete").hidden = !person;
   $("#person-delete").textContent = "Remove";
   $("#person-delete-confirm").hidden = true;
-  const p = person || { name: "", course: activeCourse !== "all" && activeCourse !== "No course" ? activeCourse : "", size: "", quantity: 1, unit: "in", measurements: {}, payment: "Cash", status: "Pending", amountDue: 0, amountPaid: 0, gcashRef: "", notes: "" };
+  const p = person || { name: "", course: activeCourse !== "all" && activeCourse !== "No course" ? activeCourse : "", size: "", quantity: 1, unit: "in", measurements: {}, payment: "Cash", status: "Pending", amountDue: 0, amountPaid: 0, gcashRef: "", receiptNo: "", notes: "" };
   $("#person-name").value = p.name;
   $("#person-course").value = p.course;
-  $("#person-size").value = p.size;
   $("#person-quantity").value = p.quantity;
-  elements.personForm.querySelector(`input[name="unit"][value="${p.unit}"]`).checked = true;
-  for (const { key } of MEASUREMENTS) $(`#measure-${key}`).value = p.measurements[key] ?? "";
   elements.personForm.querySelector(`input[name="payment"][value="${p.payment}"]`).checked = true;
   elements.personForm.querySelector(`input[name="status"][value="${p.status}"]`).checked = true;
   $("#person-amount-due").value = p.amountDue || "";
   $("#person-amount-paid").value = p.amountPaid || "";
   $("#person-gcash-ref").value = p.gcashRef;
+  $("#person-receipt").value = p.receiptNo || "";
   $("#person-notes").value = p.notes;
   updatePaymentFields();
   elements.personDialog.showModal();
@@ -1246,15 +1244,15 @@ function openPersonDialog(person) {
 
 function updatePersonDialogClient() {
   const client = state.clients.find((entry) => entry.id === $("#person-client").value);
-  $("#person-dialog-client").textContent = client ? client.name.toUpperCase() : "CLIENT";
+  $("#person-dialog-client").textContent = personWalkIn ? "WALK-IN" : client ? client.name.toUpperCase() : "CLIENT";
 }
 
 async function handlePersonSubmit(event) {
   event.preventDefault();
-  const client = state.clients.find((entry) => entry.id === $("#person-client").value);
+  const client = personWalkIn ? null : state.clients.find((entry) => entry.id === $("#person-client").value);
   const error = $("#person-error");
   const fail = (message) => { error.textContent = message; error.hidden = false; };
-  if (!client) return fail("Choose which client this person belongs to.");
+  if (!personWalkIn && !client) return fail("Choose which client this person belongs to.");
   const form = new FormData(elements.personForm);
   const text = (key) => String(form.get(key) ?? "").trim();
   const name = text("name");
@@ -1264,24 +1262,17 @@ async function handlePersonSubmit(event) {
   const amountDue = Number(text("amountDue") || 0);
   const amountPaid = Number(text("amountPaid") || 0);
   if (!Number.isFinite(amountDue) || amountDue < 0 || !Number.isFinite(amountPaid) || amountPaid < 0) return fail("Amounts must be 0 or more.");
-  const measurements = {};
-  for (const { key, label } of MEASUREMENTS) {
-    const raw = text(`m-${key}`);
-    if (!raw) continue;
-    const value = Number(raw);
-    if (!Number.isFinite(value) || value <= 0) return fail(`${label} must be a number greater than 0.`);
-    measurements[key] = value;
-  }
   const payment = text("payment") === "GCash" ? "GCash" : "Cash";
   const status = GARMENT_STATUSES.includes(text("status")) ? text("status") : "Pending";
   const existing = state.people.find((entry) => entry.id === $("#person-id").value);
   const person = normalizePerson({
-    id: existing?.id || newId("person"), clientId: client.id, name, course: text("course"), size: text("size"), quantity,
-    unit: text("unit"), measurements, payment, status, amountDue, amountPaid,
-    gcashRef: payment === "GCash" ? text("gcashRef") : "", notes: text("notes"), createdAt: existing?.createdAt || Date.now()
+    id: existing?.id || newId("person"), clientId: client ? client.id : "", name, course: text("course"), size: existing?.size || "", quantity,
+    unit: existing?.unit || "in", measurements: existing?.measurements || {}, payment, status, amountDue, amountPaid,
+    gcashRef: payment === "GCash" ? text("gcashRef") : "", receiptNo: text("receiptNo"), notes: text("notes"), createdAt: existing?.createdAt || Date.now()
   });
   state.people = replaceById(state.people, person);
-  addActivity(existing ? `Updated ${person.name} for ${client.name}` : `Added ${person.name} to ${client.name}${person.course ? ` (${person.course})` : ""}`, "client");
+  addActivity(!client ? (existing ? `Updated walk-in customer ${person.name}` : `Added walk-in customer ${person.name}`)
+    : existing ? `Updated ${person.name} for ${client.name}` : `Added ${person.name} to ${client.name}${person.course ? ` (${person.course})` : ""}`, "client");
   elements.personDialog.close();
   render();
   const saved = await persist([{ op: "upsert", table: "people", record: person }]);
@@ -1799,26 +1790,24 @@ function clientsReport(clients, filterNote) {
   };
 }
 
-function peopleReport(people, { client = null, filterNote = "" } = {}) {
-  const withClient = !client;
+function peopleReport(people, { client = null, filterNote = "", walkIn = false } = {}) {
+  const withClient = !client && !walkIn;
   const due = people.reduce((sum, person) => sum + person.amountDue, 0);
   const paid = people.reduce((sum, person) => sum + person.amountPaid, 0);
   const balance = people.reduce((sum, person) => sum + balanceOf(person), 0);
   const pieces = people.reduce((sum, person) => sum + person.quantity, 0);
   const columns = [
     ...(withClient ? [{ header: "Client / business", width: 26, wrap: true }] : []),
-    { header: "Name", width: 24, bold: true }, { header: "Field / course", width: 18, wrap: true }, { header: "Size", width: 7, align: "center" },
-    { header: "Qty (pcs)", width: 9, format: XL.int }, { header: "Status", width: 13, align: "center" }, { header: "Unit", width: 7, align: "center" },
-    ...MEASUREMENTS.map((m) => ({ header: m.label, width: 10, format: XL.num })),
+    { header: "Name", width: 24, bold: true }, { header: "Field / course", width: 20, wrap: true },
+    { header: "Qty (pcs)", width: 9, format: XL.int }, { header: "Status", width: 13, align: "center" },
     { header: "Payment", width: 10, align: "center" }, { header: "Amount due", width: 13, format: XL.peso },
     { header: "Amount paid", width: 13, format: XL.peso }, { header: "Balance", width: 13, format: XL.peso, flag: (value) => value > 0 },
-    { header: "GCash ref", width: 17 }, { header: "Notes", width: 26, wrap: true }
+    { header: "Receipt no.", width: 14 }, { header: "GCash ref", width: 17 }, { header: "Notes", width: 26, wrap: true }
   ];
   const rows = people.map((person) => [
-    ...(withClient ? [clientNameOf(person.clientId)] : []),
-    person.name, person.course, person.size, person.quantity, person.status, person.unit === "in" ? "in" : "cm",
-    ...MEASUREMENTS.map(({ key }) => person.measurements[key] ?? ""),
-    person.payment, person.amountDue, person.amountPaid, balanceOf(person), person.gcashRef, person.notes
+    ...(withClient ? [clientNameOf(person.clientId) || "Walk-in"] : []),
+    person.name, person.course, person.quantity, person.status,
+    person.payment, person.amountDue, person.amountPaid, balanceOf(person), person.receiptNo, person.gcashRef, person.notes
   ]);
   const totals = columns.map(() => "");
   const at = (header) => columns.findIndex((column) => column.header === header);
@@ -1828,7 +1817,7 @@ function peopleReport(people, { client = null, filterNote = "" } = {}) {
   totals[at("Amount paid")] = money2(paid);
   totals[at("Balance")] = money2(balance);
   return {
-    name: "People", title: client ? `People & measurements — ${client.name}` : "People & measurements", client, filterNote,
+    name: walkIn ? "Walk-ins" : "People", title: walkIn ? "Walk-in customers" : client ? `People & orders — ${client.name}` : "People & orders", client, filterNote,
     figures: [["People", people.length, XL.int], ["Pieces", pieces, XL.int], ["Collected", money2(paid), XL.peso], ["Balance", money2(balance), XL.peso],
       ["GCash / Cash", `${people.filter((p) => p.payment === "GCash").length} / ${people.filter((p) => p.payment === "Cash").length}`]],
     columns, rows, totals
@@ -1853,7 +1842,7 @@ function filterNoteFor(page) {
   if (page === "inventory") parts.push(activeFilter === "low" ? "Running low only" : "", pick("#category-filter"), search("#search-input"));
   if (page === "clients") parts.push(activeClientType !== "all" ? TYPE_PLURALS[activeClientType] : "", pick("#client-status-filter"), search("#client-search"));
   if (page === "people") parts.push(activePeopleTab !== "all" ? PEOPLE_TABS.find((tab) => tab.id === activePeopleTab)?.label : "",
-    pick("#all-people-client"), pick("#all-people-course"), pick("#all-people-payment"), pick("#all-people-status"), search("#all-people-search"));
+    pick("#all-people-course"), pick("#all-people-payment"), pick("#all-people-status"), search("#all-people-search"));
   if (page === "client") parts.push(activeCourse !== "all" ? activeCourse : "", pick("#people-payment-filter"), pick("#people-status-filter"), search("#people-search"));
   if (page === "activity") parts.push(activeActivityFilter !== "all" ? ACTIVITY_FILTERS.find((item) => item.id === activeActivityFilter)?.label : "");
   const used = parts.filter(Boolean);
@@ -1879,15 +1868,10 @@ async function exportExcel() {
     filename = "hugger-clients";
     message = `Exported ${plural(lastShown.clients.length, "client")}.`;
   } else if (currentPage === "people") {
-    const people = sortPeople(lastShown.people);
-    const onlyClient = $("#all-people-client").value !== "all" ? state.clients.find((client) => client.id === $("#all-people-client").value) : null;
-    reports = [peopleReport(people, { client: onlyClient, filterNote: note })];
-    if (!onlyClient) { // add each client's business details on a second sheet
-      const ids = new Set(people.map((person) => person.clientId));
-      reports.push({ ...clientsReport(state.clients.filter((client) => ids.has(client.id)).sort(byName), ""), name: "Clients", title: "Clients in this list" });
-    }
-    filename = onlyClient ? `hugger-people-${fileSlug(onlyClient.name)}` : "hugger-people";
-    message = `Exported ${plural(people.length, "person", "people")}.`;
+    const people = [...lastShown.people].sort((x, y) => x.name.localeCompare(y.name));
+    reports = [peopleReport(people, { walkIn: true, filterNote: note })];
+    filename = "hugger-walk-ins";
+    message = `Exported ${plural(people.length, "walk-in customer")}.`;
   } else if (currentPage === "client") {
     const client = currentClient();
     if (!client) return showToast("This client could not be found.");
@@ -1972,7 +1956,6 @@ $("#activity-tabs").addEventListener("click", (event) => {
   activeActivityFilter = button.dataset.activityFilter;
   renderActivityLog();
 });
-buildMeasureInputs();
 elements.personForm.addEventListener("submit", handlePersonSubmit);
 for (const id of ["#client-project", "#client-collected"]) $(id).addEventListener("input", updateProjectLine);
 elements.personForm.addEventListener("input", updatePaymentFields);
@@ -1995,7 +1978,7 @@ $("#all-people-tabs").addEventListener("click", (event) => {
   renderPeoplePage();
 });
 $("#all-people-search").addEventListener("input", renderPeoplePage);
-for (const id of ["#all-people-client", "#all-people-course", "#all-people-payment", "#all-people-status"]) $(id).addEventListener("change", renderPeoplePage);
+for (const id of ["#all-people-course", "#all-people-payment", "#all-people-status"]) $(id).addEventListener("change", renderPeoplePage);
 $("#people-status-filter").addEventListener("change", renderClientPage);
 $("#course-tabs").addEventListener("click", (event) => {
   const button = event.target.closest("[data-course]");

@@ -99,7 +99,10 @@ create table if not exists people (
   notes text not null default '',
   created_at bigint not null default 0
 );
+-- Walk-in customers have no client.
+alter table people alter column client_id drop not null;
 alter table people add column if not exists status text not null default 'Pending';
+alter table people add column if not exists receipt_no text not null default '';
 create index if not exists people_client_id on people (client_id);
 alter table people enable row level security;
 grant select, insert, update, delete on people to authenticated;

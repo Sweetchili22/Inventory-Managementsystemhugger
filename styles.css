@@ -900,6 +900,9 @@ body { background: var(--canvas); }
   .filter-tabs { align-self: stretch; margin-top: 0; }
 }
 
+.field-span-2 { grid-column: span 2; }
+.pay-cell .receipt-no { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }

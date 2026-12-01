@@ -91,7 +91,8 @@
               </div>
               <a class="button button-quiet" href="#clients" data-views="client"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg> All clients</a>
               <button class="button button-quiet" type="button" id="edit-current-client" data-views="client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> Edit client</button>
-              <button class="button button-primary" type="button" data-open-person data-views="client people"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add person</button>
+              <button class="button button-primary" type="button" data-open-person data-views="client"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add person</button>
+              <button class="button button-primary" type="button" data-open-person data-views="people"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add walk-in</button>
               <button class="button button-primary" type="button" data-open-item data-views="overview inventory">
                 <svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add material
               </button>
@@ -327,7 +328,6 @@
                       <th scope="col">NAME</th>
                       <th scope="col">FIELD / COURSE</th>
                       <th scope="col">QTY</th>
-                      <th scope="col">MEASUREMENTS</th>
                       <th scope="col">PAYMENT</th>
                       <th scope="col">STATUS</th>
                       <th scope="col"><span class="sr-only">Actions</span></th>
@@ -338,7 +338,7 @@
                 <div class="empty-state" id="people-empty" hidden>
                   <span class="empty-icon" aria-hidden="true">+</span>
                   <strong>No people yet</strong>
-                  <p>Add each person with their measurements, field or course, and payment.</p>
+                  <p>Add each person with their field or course, quantity and payment.</p>
                   <button class="button button-primary" type="button" data-open-person>Add a person</button>
                 </div>
               </div>
@@ -356,12 +356,7 @@
                 <div class="toolbar-controls toolbar-wrap">
                   <label class="search-box">
                     <span aria-hidden="true">⌕</span>
-                    <input id="all-people-search" type="search" placeholder="Search name, course, GCash ref..." aria-label="Search people">
-                  </label>
-                  <label class="select-wrap">
-                    <span class="sr-only">Filter by client</span>
-                    <select id="all-people-client" aria-label="Filter by client"><option value="all">All clients</option></select>
-                    <span class="select-caret" aria-hidden="true">⌄</span>
+                    <input id="all-people-search" type="search" placeholder="Search name, course, receipt..." aria-label="Search walk-in customers">
                   </label>
                   <label class="select-wrap">
                     <span class="sr-only">Filter by field or course</span>
@@ -385,10 +380,8 @@
                   <thead>
                     <tr>
                       <th scope="col">NAME</th>
-                      <th scope="col">CLIENT</th>
-                      <th scope="col">QTY</th>
                       <th scope="col">FIELD / COURSE</th>
-                      <th scope="col">MEASUREMENTS</th>
+                      <th scope="col">QTY</th>
                       <th scope="col">PAYMENT</th>
                       <th scope="col">STATUS</th>
                       <th scope="col"><span class="sr-only">Actions</span></th>
@@ -399,8 +392,8 @@
                 <div class="empty-state" id="all-people-empty" hidden>
                   <span class="empty-icon" aria-hidden="true">+</span>
                   <strong id="all-people-empty-title">No people yet</strong>
-                  <p id="all-people-empty-text">Add the people you're sewing for, with their measurements and payment.</p>
-                  <button class="button button-primary" type="button" data-open-person>Add a person</button>
+                  <p id="all-people-empty-text">Add the people you're sewing for, with their order and payment.</p>
+                  <button class="button button-primary" type="button" data-open-person>Add a walk-in customer</button>
                 </div>
               </div>
               <div class="table-footer"><span id="all-people-count">0 people</span><span id="all-people-totals"></span></div>
@@ -523,23 +516,9 @@
             <select id="person-client" name="clientId" required></select>
           </label>
           <label class="field field-wide">Full name <span class="required-mark">*</span><input id="person-name" name="name" required maxlength="80" placeholder="e.g. Juan Dela Cruz"></label>
-          <label class="field">Field / course<input id="person-course" name="course" maxlength="60" list="course-options" placeholder="e.g. BS Nursing, STEM, Grade 7"></label>
-          <label class="field">Size
-            <select id="person-size" name="size">
-              <option value="">—</option><option>XS</option><option>S</option><option>M</option><option>L</option><option>XL</option><option>2XL</option><option>3XL</option><option>Custom</option>
-            </select>
-          </label>
+          <label class="field field-span-2">Field / course<input id="person-course" name="course" maxlength="60" list="course-options" placeholder="e.g. BS Nursing, STEM, Grade 7"></label>
           <label class="field">Quantity (pcs) <span class="required-mark">*</span><input id="person-quantity" name="quantity" type="number" min="0" step="1" inputmode="numeric" required value="1"></label>
         </div>
-
-        <fieldset class="form-section">
-          <legend>Measurements</legend>
-          <div class="measure-unit" role="group" aria-label="Measurement unit">
-            <label><input type="radio" name="unit" value="in" checked> inches</label>
-            <label><input type="radio" name="unit" value="cm"> cm</label>
-          </div>
-          <div class="measure-grid" id="measure-grid"></div>
-        </fieldset>
 
         <fieldset class="form-section">
           <legend>Payment</legend>
@@ -552,7 +531,8 @@
             </div>
             <label class="field">Amount due (₱)<input id="person-amount-due" name="amountDue" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label>
             <label class="field">Amount paid (₱)<input id="person-amount-paid" name="amountPaid" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00"></label>
-            <label class="field field-wide" id="gcash-ref-field" hidden>GCash reference no.<input id="person-gcash-ref" name="gcashRef" maxlength="30" inputmode="numeric" placeholder="13-digit reference from the GCash receipt"></label>
+            <label class="field" id="receipt-field">Receipt no.<input id="person-receipt" name="receiptNo" maxlength="30" autocomplete="off" placeholder="e.g. 000123"></label>
+            <label class="field field-span-2" id="gcash-ref-field" hidden>GCash reference no.<input id="person-gcash-ref" name="gcashRef" maxlength="30" inputmode="numeric" placeholder="13-digit reference from the GCash receipt"></label>
           </div>
           <p class="balance-line" id="person-balance"></p>
         </fieldset>

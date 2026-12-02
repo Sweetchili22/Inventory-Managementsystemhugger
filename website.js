@@ -28,7 +28,7 @@ const BUCKET = "product-images";
 const MEASURE_KEYS = { "Neck": "neck", "Shoulder width": "shoulder", "Chest / Bust": "chest", "Waist": "waist", "Hip": "hip",
   "Sleeve length": "sleeve", "Top length": "topLength", "Pants / skirt length": "pantsLength" };
 
-const web = { orders: [], products: [], ready: false, missing: false };
+const web = { orders: [], products: [], payments: [], ready: false, missing: false };
 let tab = "orders";
 let orderStatus = "all";
 let productFilter = "all";
@@ -50,17 +50,23 @@ const itemLine = (i) => {
 // ---------------- Loading & live updates ----------------
 async function loadTable(table) {
   const sb = H().sb;
-  const query = table === "web_orders"
-    ? sb.from(table).select("*").order("created_at", { ascending: false }).limit(1000)
-    : sb.from(table).select("*").order("featured", { ascending: true });
+  const query = table === "web_products"
+    ? sb.from(table).select("*").order("featured", { ascending: true })
+    : sb.from(table).select("*").order("created_at", { ascending: false }).limit(table === "web_orders" ? 1000 : 2000);
   const { data, error } = await query;
   if (error) throw error;
-  web[table === "web_orders" ? "orders" : "products"] = data || [];
+  web[{ web_orders: "orders", web_products: "products", web_payments: "payments" }[table]] = data || [];
 }
 
 async function loadAll() {
   try {
     await Promise.all([loadTable("web_orders"), loadTable("web_products")]);
+    // Payment proofs are newer: keep the page working if that table isn't set up yet
+    await loadTable("web_payments").catch((error) => {
+      console.warn("web_payments not available yet.", error);
+      web.payments = [];
+      web.paymentsMissing = true;
+    });
     web.missing = false;
   } catch (error) {
     console.warn("Website tables not available.", error);
@@ -92,6 +98,13 @@ function start() {
       scheduleReload("web_orders");
     })
     .on("postgres_changes", { event: "*", schema: "public", table: "web_products" }, () => scheduleReload("web_products"))
+    .on("postgres_changes", { event: "*", schema: "public", table: "web_payments" }, (payload) => {
+      if (payload.eventType === "INSERT" && payload.new) {
+        const p = payload.new;
+        H().showToast(`Payment proof received for ${p.order_id}${p.reference ? ` · Ref ${p.reference}` : ""}`);
+      }
+      scheduleReload("web_payments");
+    })
     .subscribe();
 }
 window.addEventListener("hugger:signedin", start);
@@ -105,6 +118,7 @@ function renderAll() {
   badge.hidden = newCount === 0;
   $("#web-setup").hidden = !web.missing;
   renderStats();
+  renderUnmatchedProofs();
   renderOrders();
   renderProducts();
   if (openOrderId && $("#web-order-dialog").open) fillOrderDetails(web.orders.find((o) => o.id === openOrderId));
@@ -118,6 +132,7 @@ function renderStats() {
   const collected = active.reduce((s, o) => s + (Number(o.amount_paid) || 0), 0);
   const fresh = web.orders.filter((o) => o.status === "New");
   const shown = web.products.filter((p) => p.visible).length;
+  const proofWaiting = (web.payments || []).filter((p) => !p.checked).length;
   $("#web-stats").innerHTML = `
     <article class="stat-card${fresh.length ? " stat-card-alert" : ""}">
       <div class="stat-top"><span class="stat-label">New from website</span></div>
@@ -132,7 +147,7 @@ function renderStats() {
     <article class="stat-card">
       <div class="stat-top"><span class="stat-label">Online payments</span></div>
       <div class="stat-value">${money(collected)}</div>
-      <div class="stat-foot">${money(toCollect)} still to collect</div>
+      <div class="stat-foot">${money(toCollect)} still to collect${proofWaiting ? ` · <b>${plural(proofWaiting, "proof")} to check</b>` : ""}</div>
     </article>
     <article class="stat-card">
       <div class="stat-top"><span class="stat-label">Products on website</span></div>
@@ -160,7 +175,7 @@ function renderOrders() {
     const total = orderTotal(o);
     const totalCell = total ? money(total) : '<span class="muted-dash">Quote</span>';
     const pay = o.kind === "quote" ? '<span class="muted-dash">—</span>'
-      : `<div class="pay-cell"><span class="pay-pill pay-${o.payment === "gcash" ? "gcash" : "cash"}" title="${esc(PAY_LABELS[o.payment] || "")}">${esc(PAY_SHORT[o.payment] || o.payment || "—")}</span><span class="${o.payment_status === "Paid" ? "settled" : orderBalance(o) > 0 ? "owed" : ""}">${esc(o.payment_status)}</span></div>`;
+      : `<div class="pay-cell"><span class="pay-pill pay-${o.payment === "gcash" ? "gcash" : "cash"}" title="${esc(PAY_LABELS[o.payment] || "")}">${esc(PAY_SHORT[o.payment] || o.payment || "—")}</span><span class="${o.payment_status === "Paid" ? "settled" : orderBalance(o) > 0 ? "owed" : ""}">${esc(o.payment_status)}</span>${proofTag(o)}</div>`;
     return `<tr class="web-order-row${o.status === "New" ? " is-new" : ""}" data-open-order="${esc(o.id)}">
       <td><div class="material-copy"><strong>${esc(o.id)}</strong><span>${o.kind === "quote" ? "Quote request" : "Order"} · ${esc(fmtDate(o.created_at))}</span></div></td>
       <td><div class="material-copy"><strong>${esc(o.name)}</strong><span>${esc([o.phone, o.org].filter(Boolean).join(" · ") || "—")}</span></div></td>
@@ -211,6 +226,75 @@ function renderProducts() {
 }
 
 // ---------------- Order dialog ----------------
+// ---------------- Payment proofs (reference no. / receipt photo) ----------------
+const proofsFor = (o) => (web.payments || []).filter((p) => p.order_id === String(o.id).toUpperCase());
+function proofTag(o) {
+  const list = proofsFor(o);
+  if (!list.length) return "";
+  const waiting = list.filter((p) => !p.checked).length;
+  return `<span class="proof-tag${waiting ? " waiting" : ""}" title="${waiting ? "Payment proof to check" : "Payment proof checked"}">${waiting ? `Proof to check${list.length > 1 ? ` (${list.length})` : ""}` : "Proof ✓"}</span>`;
+}
+function proofsHtml(o) {
+  const list = proofsFor(o);
+  if (!list.length) return o.kind === "order" && o.payment !== "cash"
+    ? `<div class="web-proofs empty"><span class="web-label">Payment proof</span><p>None yet. Customers can send it from their confirmation screen or the website's <b>Send payment proof</b> page.</p></div>` : "";
+  return `<div class="web-proofs"><span class="web-label">Payment proof from customer</span>
+    ${list.map((p) => `
+      <div class="web-proof${p.checked ? " is-checked" : ""}">
+        ${p.proof_path ? `<a class="web-proof-photo" data-proof-path="${esc(p.proof_path)}" target="_blank" rel="noopener" title="Open full size"><span>Loading photo…</span></a>` : `<span class="web-proof-photo no-photo">No photo</span>`}
+        <div class="web-proof-info">
+          <strong>${p.reference ? `Ref ${esc(p.reference)}` : "No reference number"}</strong>
+          <span>${esc(PAY_LABELS[p.method] || p.method || "—")} · ${esc(fmtDate(p.created_at))}</span>
+          ${p.note ? `<span>${esc(p.note)}</span>` : ""}
+          <button type="button" class="row-action" data-check-proof="${esc(p.id)}">${p.checked ? "✓ Checked" : "Mark as checked"}</button>
+        </div>
+      </div>`).join("")}
+  </div>`;
+}
+// Receipt photos are private: show them through short-lived signed links
+async function loadProofPhotos(root = document.getElementById("web-order-details")) {
+  for (const a of root.querySelectorAll("[data-proof-path]")) {
+    const { data, error } = await H().sb.storage.from("payment-proofs").createSignedUrl(a.dataset.proofPath, 3600);
+    if (error || !data?.signedUrl) { a.innerHTML = "<span>Photo unavailable</span>"; continue; }
+    a.href = data.signedUrl;
+    a.innerHTML = `<img src="${esc(data.signedUrl)}" alt="Payment receipt">`;
+  }
+}
+async function toggleProofChecked(id) {
+  const p = (web.payments || []).find((x) => x.id === id);
+  if (!p) return;
+  const { error } = await H().sb.from("web_payments").update({ checked: !p.checked }).eq("id", id);
+  if (error) return H().showToast(`Couldn't update: ${error.message}`);
+  p.checked = !p.checked;
+  renderStats();
+  renderUnmatchedProofs();
+  renderOrders();
+  if (openOrderId) fillOrderDetails(web.orders.find((o) => o.id === openOrderId));
+}
+
+// Proofs whose order number doesn't match any order (e.g. mistyped by the customer)
+function renderUnmatchedProofs() {
+  const box = document.getElementById("web-unmatched");
+  if (!box) return;
+  const ids = new Set(web.orders.map((o) => String(o.id).toUpperCase()));
+  const list = (web.payments || []).filter((p) => !p.checked && !ids.has(p.order_id));
+  box.hidden = !list.length;
+  if (!list.length) { box.innerHTML = ""; return; }
+  box.innerHTML = `<strong>${plural(list.length, "payment proof")} with an unknown order number</strong>
+    <p>The customer may have mistyped it. Match it by name or reference number, then mark it as checked.</p>
+    <div class="web-proofs">${list.map((p) => `
+      <div class="web-proof">
+        ${p.proof_path ? `<a class="web-proof-photo" data-proof-path="${esc(p.proof_path)}" target="_blank" rel="noopener"><span>Loading photo…</span></a>` : `<span class="web-proof-photo no-photo">No photo</span>`}
+        <div class="web-proof-info">
+          <strong>Order typed: ${esc(p.order_id)}</strong>
+          <span>${p.reference ? `Ref ${esc(p.reference)} · ` : ""}${esc(PAY_LABELS[p.method] || p.method || "—")} · ${esc(fmtDate(p.created_at))}</span>
+          ${p.note ? `<span>${esc(p.note)}</span>` : ""}
+          <button type="button" class="row-action" data-check-proof="${esc(p.id)}">Mark as checked</button>
+        </div>
+      </div>`).join("")}</div>`;
+  loadProofPhotos(box);
+}
+
 function fillOrderDetails(o) {
   if (!o) return;
   const items = o.items || [];
@@ -241,9 +325,11 @@ function fillOrderDetails(o) {
         <tr><td>${o.delivery === "delivery" ? "Delivery fee" : "Pickup"}</td><td></td><td class="num">${o.delivery_fee == null ? "To confirm" : Number(o.delivery_fee) ? money(o.delivery_fee) : "Free"}</td></tr>
         <tr class="web-total"><td>Website total${o.has_quote ? " <small>(to be confirmed)</small>" : ""}</td><td></td><td class="num">${money(o.total)}</td></tr>
       </tfoot></table>` : ""}
-    ${o.message ? `<div class="web-message"><span class="web-label">Message from customer</span><p>${esc(o.message).replace(/\n/g, "<br>")}</p></div>` : ""}`;
+    ${o.message ? `<div class="web-message"><span class="web-label">Message from customer</span><p>${esc(o.message).replace(/\n/g, "<br>")}</p></div>` : ""}
+    ${proofsHtml(o)}`;
+  loadProofPhotos();
   const toPeople = $("#web-order-to-people");
-  toPeople.textContent = o.person_id ? "In People ✓" : "Add to People";
+  toPeople.textContent = o.person_id ? "In Walk-in ✓" : "Add to Walk-in";
   toPeople.disabled = !!o.person_id;
 }
 
@@ -328,7 +414,7 @@ async function orderToPeople() {
   await app.sb.from("web_orders").update({ person_id: person.id }).eq("id", o.id);
   o.person_id = person.id;
   fillOrderDetails(o);
-  app.showToast(`${person.name} added to People (receipt ${o.id}).`);
+  app.showToast(`${person.name} added to Walk-in (receipt ${o.id}).`);
 }
 
 // ---------------- Product dialog ----------------
@@ -487,6 +573,12 @@ $("#web-order-form").addEventListener("submit", saveOrder);
 $("#web-order-delete").addEventListener("click", deleteOrder);
 $("#web-order-to-people").addEventListener("click", orderToPeople);
 $("#web-order-dialog").addEventListener("close", () => { openOrderId = null; });
+$("#web-unmatched").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-check-proof]"); if (b) toggleProofChecked(b.dataset.checkProof);
+});
+$("#web-order-details").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-check-proof]"); if (b) toggleProofChecked(b.dataset.checkProof);
+});
 $("#web-product-form").addEventListener("submit", saveProduct);
 $("#web-product-delete").addEventListener("click", deleteProduct);
 $("#wp-collection").addEventListener("change", (e) => { $("#wp-sizes").placeholder = STANDARD_SIZES[e.target.value]; });

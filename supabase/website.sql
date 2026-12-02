@@ -127,8 +127,58 @@ insert into web_products (id, collection, category, name, price, unit, note, ima
   ('f1', 'custom', 'Filipiniana', 'Modern Filipiniana Top', 6800, '', '', 'custom-filipiniana.jpg', null, '[]'::jsonb, true, 'top', true, 3, 1791158400000),
   ('f2', 'custom', 'Filipiniana', 'Butterfly-Sleeve Terno Dress', 16500, '', '', 'custom-terno.jpg', null, '[]'::jsonb, true, 'dress', true, 6, 1786406400000),
   ('t1', 'custom', 'Suits', 'Made-to-Measure Suit', 18500, '', '', 'custom-suit.jpg', '[]'::jsonb, '[]'::jsonb, true, 'full', true, 5, 1790812800000),
-  ('t2', 'custom', 'Suits', 'Wedding Entourage Sets', 0, '', '', 'custom-entourage.jpg', '[]'::jsonb, '[]'::jsonb, true, 'full', true, 7, 1778371200000),
-  ('t3', 'custom', 'Alterations', 'Alterations & Repairs', 0, '', '', 'custom-alterations.jpg', '[]'::jsonb, '[]'::jsonb, true, 'none', true, 8, 1775001600000)
+  ('t2', 'custom', 'Suits', 'Wedding Entourage Sets', 0, '', '', 'custom-entourage.jpg', '[]'::jsonb, '[]'::jsonb, true, 'full', true, 7, 1778371200000)
 on conflict (id) do nothing;
+
+-- Alterations is no longer offered on the website.
+delete from public.web_products where id = 't3';
+
+notify pgrst, 'reload schema';
+
+-- =====================================================================
+-- PAYMENT PROOFS — reference numbers and receipt photos sent from the website
+--   web_payments    : the website can only ADD rows; staff read/manage them.
+--   payment-proofs  : PRIVATE storage bucket. The website can upload a photo
+--                     but can never list or view photos; only staff can.
+-- =====================================================================
+create table if not exists web_payments (
+  id text primary key check (char_length(id) between 6 and 40),
+  order_id text not null check (char_length(order_id) between 3 and 40),
+  method text not null default '' check (char_length(method) <= 20),
+  reference text not null default '' check (char_length(reference) <= 60),
+  proof_path text not null default '' check (char_length(proof_path) <= 200),
+  note text not null default '' check (char_length(note) <= 300),
+  checked boolean not null default false,          -- staff ticked it as verified
+  created_at bigint not null
+);
+create index if not exists web_payments_order on web_payments (order_id);
+
+alter table web_payments enable row level security;
+revoke all on web_payments from anon;
+grant insert on web_payments to anon;
+grant select, insert, update, delete on web_payments to authenticated;
+drop policy if exists "website can send payment proof" on web_payments;
+drop policy if exists "staff full access" on web_payments;
+create policy "website can send payment proof" on web_payments for insert to anon
+  with check (checked = false and (reference <> '' or proof_path <> ''));
+create policy "staff full access" on web_payments for all to authenticated using (true) with check (true);
+
+do $$ begin
+  alter publication supabase_realtime add table web_payments;
+exception when others then raise notice 'Realtime not added for web_payments: %', sqlerrm;
+end $$;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('payment-proofs', 'payment-proofs', false, 5242880,
+          array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif'])
+  on conflict (id) do update set public = false, file_size_limit = 5242880,
+    allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'image/gif'];
+drop policy if exists "website uploads payment proofs" on storage.objects;
+drop policy if exists "staff read payment proofs" on storage.objects;
+drop policy if exists "staff delete payment proofs" on storage.objects;
+create policy "website uploads payment proofs" on storage.objects for insert to anon, authenticated
+  with check (bucket_id = 'payment-proofs');
+create policy "staff read payment proofs" on storage.objects for select to authenticated using (bucket_id = 'payment-proofs');
+create policy "staff delete payment proofs" on storage.objects for delete to authenticated using (bucket_id = 'payment-proofs');
 
 notify pgrst, 'reload schema';

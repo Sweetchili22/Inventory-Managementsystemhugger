@@ -196,7 +196,7 @@ function sizesOf(p) {
 }
 
 function renderProducts() {
-  const tabs = [["all", "All"], ["uniforms", "Uniforms"], ["custom", "Custom tailoring"], ["hidden", "Hidden"]];
+  const tabs = [["all", "All"], ["uniforms", "Uniforms"], ["custom", "Men & Women"], ["hidden", "Hidden"]];
   const match = (p, f) => f === "all" || (f === "hidden" ? !p.visible : p.collection === f);
   $("#web-product-tabs").innerHTML = tabs.map(([v, l]) =>
     `<button class="filter-tab${productFilter === v ? " active" : ""}" type="button" data-web-pfilter="${v}" aria-pressed="${productFilter === v}">${l} <span>${num(web.products.filter((p) => match(p, v)).length)}</span></button>`).join("");

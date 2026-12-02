@@ -126,12 +126,15 @@ insert into web_products (id, collection, category, name, price, unit, note, ima
   ('b3', 'custom', 'Barong', 'Linen Polo Barong', 4200, '', '', 'custom-polo-barong.jpg', null, '[]'::jsonb, true, 'top', true, 4, 1793577600000),
   ('f1', 'custom', 'Filipiniana', 'Modern Filipiniana Top', 6800, '', '', 'custom-filipiniana.jpg', null, '[]'::jsonb, true, 'top', true, 3, 1791158400000),
   ('f2', 'custom', 'Filipiniana', 'Butterfly-Sleeve Terno Dress', 16500, '', '', 'custom-terno.jpg', null, '[]'::jsonb, true, 'dress', true, 6, 1786406400000),
-  ('t1', 'custom', 'Suits', 'Made-to-Measure Suit', 18500, '', '', 'custom-suit.jpg', '[]'::jsonb, '[]'::jsonb, true, 'full', true, 5, 1790812800000),
+  ('t1', 'custom', 'Suits', 'Classic Suit', 18500, '', '', 'custom-suit.jpg', '[]'::jsonb, '[]'::jsonb, true, 'full', true, 5, 1790812800000),
   ('t2', 'custom', 'Suits', 'Wedding Entourage Sets', 0, '', '', 'custom-entourage.jpg', '[]'::jsonb, '[]'::jsonb, true, 'full', true, 7, 1778371200000)
 on conflict (id) do nothing;
 
 -- Alterations is no longer offered on the website.
 delete from public.web_products where id = 't3';
+
+-- Men & Women pieces are sold in sizes only.
+update public.web_products set name = 'Classic Suit' where id = 't1' and name = 'Made-to-Measure Suit';
 
 notify pgrst, 'reload schema';
 

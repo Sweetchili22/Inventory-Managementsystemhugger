@@ -2233,6 +2233,103 @@ if (useSupabase) {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkIdle(); });
 }
 
+// ---- Hugger AI guide: chat panel → Edge Function "hugger-assistant" (the AI key stays on the server) ----
+const aiTurns = [];
+let aiBusy = false;
+function aiFormat(text) {
+  return escapeHtml(text)
+    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\n/g, "<br>");
+}
+function aiAdd(role, text) {
+  const bubble = document.createElement("div");
+  bubble.className = `ai-msg ai-${role}`;
+  bubble.innerHTML = role === "user" ? escapeHtml(text).replace(/\n/g, "<br>") : aiFormat(text);
+  $("#ai-log").append(bubble);
+  $("#ai-log").scrollTop = $("#ai-log").scrollHeight;
+  return bubble;
+}
+function aiGreeting() {
+  $("#ai-log").innerHTML = "";
+  aiAdd("assistant", "Hi! I'm Hugger AI. Ask me how to do anything in the system, like adding a walk-in, recording stock or checking who still owes.");
+  $("#ai-suggest").hidden = false;
+}
+// A few totals so the guide can give useful next steps (no names or contact details are sent).
+function aiSnapshot() {
+  const sales = salesSum(salesEntries());
+  return [
+    `${state.items.length} materials, ${state.items.filter(isLowStock).length} running low`,
+    `${state.clients.length} clients`,
+    `${walkIns().length} walk-in customers`,
+    `${state.people.filter((p) => balanceOf(p) > 0).length} people with a balance`,
+    `sales ${peso.format(sales.amount)}, collected ${peso.format(sales.collected)}, balance ${peso.format(sales.balance)}`
+  ].join("; ");
+}
+async function aiAsk(question) {
+  question = question.trim();
+  if (!question || aiBusy) return;
+  if (!sb) { aiAdd("assistant", "The AI guide works when the system is connected online."); return; }
+  aiBusy = true;
+  $("#ai-send").disabled = true;
+  $("#ai-suggest").hidden = true;
+  aiAdd("user", question);
+  aiTurns.push({ role: "user", content: question });
+  const waiting = aiAdd("assistant", "Thinking…");
+  waiting.classList.add("ai-wait");
+  try {
+    const { data, error } = await sb.functions.invoke("hugger-assistant", {
+      body: { messages: aiTurns, page: (PAGES[currentPage] || PAGES.clients).title, snapshot: aiSnapshot() }
+    });
+    let reply = data?.reply;
+    if (error) {
+      const detail = await error.context?.json?.().catch(() => null);
+      reply = detail?.error || (error.name === "FunctionsFetchError" || error.context?.status === 404 || /not found|404/i.test(error.message)
+        ? "The AI guide isn't set up yet. Deploy the hugger-assistant function in Supabase (see README)." : "The AI guide couldn't answer right now. Try again.");
+      aiTurns.pop();
+    } else {
+      aiTurns.push({ role: "assistant", content: reply });
+    }
+    waiting.classList.remove("ai-wait");
+    waiting.innerHTML = aiFormat(reply || "Sorry, no answer came back. Try again.");
+  } catch {
+    aiTurns.pop();
+    waiting.classList.remove("ai-wait");
+    waiting.textContent = "Couldn't reach the AI guide. Check your internet connection.";
+  } finally {
+    aiBusy = false;
+    $("#ai-send").disabled = false;
+    $("#ai-log").scrollTop = $("#ai-log").scrollHeight;
+  }
+}
+function aiToggle(open) {
+  $("#ai-panel").hidden = !open;
+  $("#ai-open").setAttribute("aria-expanded", String(open));
+  $("#ai-open").classList.toggle("open", open);
+  if (open) {
+    if (!$("#ai-log").children.length) aiGreeting();
+    $("#ai-input").focus();
+  }
+}
+$("#ai-open").addEventListener("click", () => aiToggle($("#ai-panel").hidden));
+$("#ai-close").addEventListener("click", () => aiToggle(false));
+$("#ai-clear").addEventListener("click", () => { aiTurns.length = 0; aiGreeting(); $("#ai-input").focus(); });
+$("#ai-suggest").addEventListener("click", (event) => { const b = event.target.closest("button"); if (b) aiAsk(b.textContent); });
+$("#ai-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const input = $("#ai-input");
+  const text = input.value;
+  input.value = "";
+  input.style.height = "";
+  aiAsk(text);
+});
+$("#ai-input").addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); $("#ai-form").requestSubmit(); }
+});
+$("#ai-input").addEventListener("input", (event) => { const t = event.target; t.style.height = ""; t.style.height = `${Math.min(t.scrollHeight, 120)}px`; });
+document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !$("#ai-panel").hidden && !document.querySelector("dialog[open]")) aiToggle(false); });
+window.addEventListener("hugger:signedin", () => { $("#ai-open").hidden = false; });
+
 // Small bridge so website.js (online orders & products) can reuse the app's
 // Supabase session, toasts and People records.
 window.HuggerApp = {

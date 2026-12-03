@@ -773,5 +773,28 @@
     </dialog>
     <datalist id="wp-categories"></datalist>
     <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+    <button class="ai-fab" id="ai-open" type="button" hidden aria-expanded="false" aria-controls="ai-panel" title="Ask Hugger AI how to do something">
+      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.6L18.5 9.4l-4.7 1.8L12 16l-1.8-4.8L5.5 9.4l4.7-1.8z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>
+      <span>Ask AI</span>
+    </button>
+    <section class="ai-panel" id="ai-panel" hidden aria-label="Hugger AI guide">
+      <header class="ai-head">
+        <div><strong>Hugger AI</strong><small>Asks about using the system · English or Filipino</small></div>
+        <button class="ai-icon" type="button" id="ai-clear" title="Start a new conversation" aria-label="Start a new conversation"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v6h6"/><path d="M20 12a8 8 0 0 0-14.3-5L4 10M4 12a8 8 0 0 0 14.3 5"/></svg></button>
+        <button class="ai-icon" type="button" id="ai-close" title="Close" aria-label="Close Hugger AI">×</button>
+      </header>
+      <div class="ai-log" id="ai-log" aria-live="polite"></div>
+      <div class="ai-suggest" id="ai-suggest">
+        <button type="button">How do I add a walk-in customer?</button>
+        <button type="button">Paano i-record ang tela na ginamit?</button>
+        <button type="button">What should I follow up today?</button>
+      </div>
+      <form class="ai-form" id="ai-form">
+        <textarea id="ai-input" rows="1" maxlength="2000" placeholder="Ask how to do something..." aria-label="Ask Hugger AI"></textarea>
+        <button class="button button-primary" type="submit" id="ai-send" aria-label="Send">Send</button>
+      </form>
+      <p class="ai-note">AI can make mistakes. It only guides; it doesn't change your data.</p>
+    </section>
   </body>
 </html>

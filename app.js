@@ -2,7 +2,7 @@
 {
 const STORAGE_KEY = "hugger-tailoring-inventory-v1";
 // Excel report layout and business details (letterhead) live in excel-report.js.
-const { BUSINESS, XL, addReportSheet, describeWorkbook, brandImages } = window.HuggerExcel;
+const { BUSINESS, XL, addReportSheet, addInvoiceSheet, describeWorkbook, brandImages } = window.HuggerExcel;
 const LOCALE = "en-PH"; // Philippine formatting: ₱, dates, times
 const currency = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "PHP", maximumFractionDigits: 2 });
 const numberFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
@@ -1016,6 +1016,7 @@ function updateClientHeading() {
     : mode === "connecting" ? "" : "It may have been deleted. Go back to all clients.";
   document.title = `${title} · Hugger Tailoring '76`;
   $("#edit-current-client").hidden = !client;
+  $("#invoice-current-client").hidden = !client;
   updatePersonButtons();
 }
 function updatePersonButtons() {
@@ -1228,7 +1229,7 @@ function saleRow(sale) {
     ? `<span class="status-pill ${sale.status === "Prospect" ? "status-prospect" : sale.status === "Inactive" ? "status-inactive" : "status-in-stock"}">${escapeHtml(sale.status)}</span>`
     : statusPill(sale);
   const action = isClient
-    ? `<a class="row-action" href="${clientHref(sale.id)}" title="Open client">Open</a>`
+    ? `<button class="row-action" type="button" data-invoice-client="${escapeHtml(sale.id)}" title="Create an invoice for ${escapeHtml(sale.name)}">Invoice</button><a class="row-action" href="${clientHref(sale.id)}" title="Open client">Open</a>`
     : `<button class="row-action edit-action" type="button" data-edit-person="${escapeHtml(sale.id)}" aria-label="Edit ${escapeHtml(sale.name)}" title="Edit walk-in"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>`;
   return `<tr>
     <td><div class="material-cell"><span class="material-swatch client-swatch">${escapeHtml(sale.name.slice(0, 1).toUpperCase())}</span><span class="material-copy">${nameHtml}<span>${kindPill}${sale.receiptNo ? ` <span class="receipt-no">Receipt #${escapeHtml(sale.receiptNo)}</span>` : ""}</span></span></div></td>
@@ -1920,6 +1921,117 @@ async function exportExcel() {
     showToast("Couldn't create the Excel file. Please try again.");
   }
 }
+
+// ---- Invoices: one Excel invoice per client, for collecting what they still owe ----
+// What gets billed: the client's project amount (less amount collected), or, when no project amount
+// is set, each person's order under the client (less what they've paid).
+function invoiceFor(client) {
+  const people = peopleOf(client.id);
+  const exact = (total, qty) => qty > 0 && Math.round(total * 100) % qty === 0;
+  if (client.projectAmount > 0) {
+    const qty = client.quantity || 0;
+    const perPiece = exact(client.projectAmount, qty);
+    return {
+      source: "Project amount",
+      items: [{
+        description: client.notes || "Tailoring project",
+        detail: [`${safeType(client.type)} project`, qty && !perPiece ? `${numberFormat.format(qty)} pcs` : ""].filter(Boolean).join(" · "),
+        qty: perPiece ? qty : 1, unit: perPiece ? "pcs" : "lot",
+        price: perPiece ? money2(client.projectAmount / qty) : client.projectAmount
+      }],
+      paid: client.amountCollected || 0
+    };
+  }
+  const billed = [...people].filter((person) => person.amountDue > 0)
+    .sort((x, y) => x.course.localeCompare(y.course) || x.name.localeCompare(y.name));
+  return {
+    source: `${plural(billed.length, "person's order", "people's orders")}`,
+    items: billed.map((person) => {
+      const perPiece = exact(person.amountDue, person.quantity);
+      return {
+        description: person.name,
+        detail: [person.course, person.receiptNo ? `Receipt #${person.receiptNo}` : "", !perPiece && person.quantity ? `${numberFormat.format(person.quantity)} pcs` : ""].filter(Boolean).join(" · "),
+        qty: perPiece ? person.quantity : 1, unit: perPiece ? "pcs" : "lot",
+        price: perPiece ? money2(person.amountDue / person.quantity) : person.amountDue
+      };
+    }),
+    paid: money2(billed.reduce((sum, person) => sum + person.amountPaid, 0))
+  };
+}
+
+let invoiceClientId = "";
+const dateInput = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+function openInvoiceDialog(client) {
+  const invoice = invoiceFor(client);
+  if (!invoice.items.length) {
+    showToast("Nothing to bill yet: add a project amount with Edit client, or amounts for this client's people.");
+    return;
+  }
+  invoiceClientId = client.id;
+  const total = money2(invoice.items.reduce((sum, item) => sum + item.qty * item.price, 0));
+  const due = Math.max(0, money2(total - invoice.paid));
+  const today = new Date();
+  const initials = client.name.split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w)).map((w) => w[0].toUpperCase()).join("").slice(0, 4) || "CL";
+  $("#invoice-client-name").textContent = client.name;
+  $("#invoice-number").value = `INV-${dateInput(today).replace(/-/g, "")}-${initials}`;
+  $("#invoice-date").value = dateInput(today);
+  $("#invoice-due").value = dateInput(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 15));
+  $("#invoice-notes").value = "";
+  $("#invoice-error").hidden = true;
+  $("#invoice-preview").innerHTML = `
+    <div><span>Billed from</span><strong>${escapeHtml(invoice.source)}</strong></div>
+    <div><span>Total</span><strong>${peso.format(total)}</strong></div>
+    <div><span>Paid</span><strong>${peso.format(invoice.paid)}</strong></div>
+    <div class="${due > 0 ? "owe" : "paid"}"><span>Balance due</span><strong>${peso.format(due)}</strong></div>`;
+  $("#invoice-dialog").showModal();
+  $("#invoice-number").focus();
+}
+
+async function handleInvoiceSubmit(event) {
+  event.preventDefault();
+  const client = state.clients.find((entry) => entry.id === invoiceClientId);
+  const error = $("#invoice-error");
+  const fail = (message) => { error.textContent = message; error.hidden = false; };
+  if (!client) return fail("This client could not be found.");
+  if (!window.ExcelJS) return fail("Excel export couldn't load. Check your internet connection and reload the page.");
+  const number = $("#invoice-number").value.trim();
+  const date = new Date(`${$("#invoice-date").value}T00:00:00`);
+  const dueDate = new Date(`${$("#invoice-due").value}T00:00:00`);
+  if (!number) return fail("Enter an invoice number.");
+  if (Number.isNaN(date.getTime()) || Number.isNaN(dueDate.getTime())) return fail("Enter the invoice date and due date.");
+  if (dueDate < date) return fail("The due date can't be before the invoice date.");
+  const days = Math.round((dueDate - date) / 86400000);
+  const { items, paid } = invoiceFor(client);
+  const button = $("#invoice-submit");
+  button.disabled = true;
+  try {
+    const workbook = new ExcelJS.Workbook();
+    describeWorkbook(workbook, `Invoice ${number} — ${client.name}`);
+    const images = await brandImages(workbook, await logoBase64());
+    const { due } = addInvoiceSheet(workbook, images, {
+      number, date, dueDate, terms: days === 0 ? "Due on receipt" : `Due in ${days} days`,
+      client: { name: client.name, contact: client.contact, address: client.address, phone: client.phone, email: client.email },
+      items, paid, notes: $("#invoice-notes").value.trim()
+    });
+    const blob = new Blob([await workbook.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const saved = await saveFile(`${fileSlug(number)}-${fileSlug(client.name)}.xlsx`, blob);
+    if (!saved) return fail("The invoice file wasn't saved. Try again.");
+    $("#invoice-dialog").close();
+    showToast(`Invoice ${number} downloaded · balance due ${peso.format(due)}.`);
+  } catch (err) {
+    console.error("Invoice export failed.", err);
+    fail("Couldn't create the invoice. Please try again.");
+  } finally {
+    button.disabled = false;
+  }
+}
+$("#invoice-form").addEventListener("submit", handleInvoiceSubmit);
+$("#invoice-current-client").addEventListener("click", () => { const client = currentClient(); if (client) openInvoiceDialog(client); });
+$("#sales-body").addEventListener("click", (event) => {
+  const id = event.target.closest("[data-invoice-client]")?.dataset.invoiceClient;
+  const client = id && state.clients.find((entry) => entry.id === id);
+  if (client) openInvoiceDialog(client);
+});
 
 document.querySelectorAll("[data-open-item]").forEach((button) => button.addEventListener("click", () => openItemDialog()));
 document.querySelectorAll("[data-open-client]").forEach((button) => button.addEventListener("click", () => openClientDialog()));

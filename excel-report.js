@@ -10,7 +10,15 @@ window.HuggerExcel = (() => {
     tagline: "Uniforms & Custom Tailoring  ·  Est. 1976",
     address: "Roxas Avenue, Poblacion, Kalibo, Aklan",
     phone: "0930 265 2682",
-    email: "hello@hugger76.com"
+    email: "hello@hugger76.com",
+    // How clients can pay, printed on invoices. Fill in your real details; blank lines are left out.
+    payment: {
+      gcashNumber: "",        // e.g. "0930 265 2682"
+      gcashName: "",          // name on the GCash account
+      bankName: "",           // e.g. "BDO"
+      bankAccountName: "",
+      bankAccountNumber: ""
+    }
   };
   const LOCALE = "en-PH";
 
@@ -352,6 +360,215 @@ window.HuggerExcel = (() => {
     return sheet;
   }
 
+  // ---- Amount in words (Philippine invoices): 85,000.50 → "Eighty-five thousand pesos and 50/100 only" ----
+  const ONES = ["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+    "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+  const TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+  function wordsBelowThousand(n) {
+    const parts = [];
+    if (n >= 100) { parts.push(`${ONES[Math.floor(n / 100)]} hundred`); n %= 100; }
+    if (n >= 20) { parts.push(TENS[Math.floor(n / 10)] + (n % 10 ? `-${ONES[n % 10]}` : "")); }
+    else if (n > 0) parts.push(ONES[n]);
+    return parts.join(" ");
+  }
+  function amountInWords(amount) {
+    const centavos = Math.round(amount * 100) % 100;
+    let pesos = Math.floor(Math.round(amount * 100) / 100);
+    if (pesos === 0 && centavos === 0) return "Zero pesos only";
+    const scales = ["", " thousand", " million", " billion"];
+    const chunks = [];
+    for (let i = 0; pesos > 0; i += 1, pesos = Math.floor(pesos / 1000)) {
+      const chunk = pesos % 1000;
+      if (chunk) chunks.unshift(wordsBelowThousand(chunk) + scales[i]);
+    }
+    const text = `${chunks.join(" ") || "zero"} ${chunks.join(" ") === "one" ? "peso" : "pesos"}${centavos ? ` and ${String(centavos).padStart(2, "0")}/100` : ""} only`;
+    return text.charAt(0).toUpperCase() + text.slice(1);
+  }
+
+  // ---- Invoice sheet: one client, what they owe, and how to pay ----
+  // invoice = { number, date, dueDate, terms, client: {name, contact, address, phone, email},
+  //             items: [{ description, detail, qty, unit, price }], paid, notes }
+  function addInvoiceSheet(workbook, images, invoice) {
+    const { letterheadId = null, logoId = null } = images || {};
+    const columns = [{ width: 5 }, { width: 44 }, { width: 9 }, { width: 8 }, { width: 15 }, { width: 18 }];
+    const W = columns.length;
+    const sheet = workbook.addWorksheet("Invoice", {
+      properties: { tabColor: { argb: XL.ink }, defaultRowHeight: 18 },
+      views: [{ showGridLines: false }],
+      pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
+        margins: { left: 0.5, right: 0.5, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 } },
+      headerFooter: { oddFooter: `&L&7&"Arial"${BUSINESS.name}  ·  Invoice ${invoice.number}&R&7&"Arial"Page &P of &N` }
+    });
+    sheet.columns = columns;
+    const font = (extra = {}) => ({ name: XL.font, size: 10, color: { argb: XL.text }, ...extra });
+    const fill = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+    const thin = (argb = XL.line) => ({ style: "thin", color: { argb } });
+    const merge = (row, from, to) => { if (to > from) sheet.mergeCells(row, from, row, to); return sheet.getCell(row, from); };
+    const put = (row, from, to, value, f = {}, alignment = {}, extra = {}) => {
+      const cell = merge(row, from, to);
+      cell.value = value;
+      cell.font = font(f);
+      cell.alignment = { vertical: "middle", ...alignment };
+      Object.assign(cell, extra);
+      return cell;
+    };
+    const dateText = (d) => d.toLocaleDateString(LOCALE, { day: "2-digit", month: "long", year: "numeric" });
+
+    // Letterhead (left) and INVOICE title (right)
+    sheet.getRow(1).height = 6;
+    for (let c = 1; c <= W; c += 1) sheet.getCell(1, c).fill = fill(XL.ink);
+    sheet.getRow(2).height = 8;
+    [30, 18, 18].forEach((h, i) => { sheet.getRow(3 + i).height = h; });
+    if (letterheadId !== null) {
+      sheet.addImage(letterheadId, { tl: { col: 0.04, row: 2.15 }, ext: { width: LETTERHEAD.width * 0.84, height: LETTERHEAD.height * 0.84 }, editAs: "oneCell" });
+    } else {
+      if (logoId !== null) sheet.addImage(logoId, { tl: { col: 0.05, row: 2.1 }, ext: { width: 34, height: 34 }, editAs: "oneCell" });
+      put(3, 2, 4, BUSINESS.name.toUpperCase(), { size: 15, bold: true, color: { argb: XL.ink } }, { indent: 1 });
+      put(4, 2, 4, BUSINESS.tagline, { size: 8.5, color: { argb: XL.muted } }, { indent: 1 });
+      put(5, 1, 4, [BUSINESS.address, BUSINESS.phone, BUSINESS.email].filter(Boolean).join("  |  "), { size: 8.5, color: { argb: XL.muted } });
+    }
+    put(3, 5, 6, "INVOICE", { size: 24, bold: true, color: { argb: XL.ink } }, { horizontal: "right" });
+    put(4, 5, 6, `No. ${invoice.number}`, { size: 9.5, bold: true, color: { argb: XL.ink } }, { horizontal: "right" });
+    put(5, 5, 6, dateText(invoice.date), { size: 9, color: { argb: XL.muted } }, { horizontal: "right" });
+    sheet.getRow(6).height = 10;
+    for (let c = 1; c <= W; c += 1) sheet.getCell(6, c).border = { bottom: { style: "medium", color: { argb: XL.ink } } };
+
+    // Bill to (left) and invoice details (right)
+    let r = 8;
+    put(r, 1, 3, "BILL TO", { size: 8, bold: true, color: { argb: XL.muted } });
+    put(r, 4, 6, "INVOICE DETAILS", { size: 8, bold: true, color: { argb: XL.muted } }, { horizontal: "left" });
+    for (let c = 1; c <= W; c += 1) sheet.getCell(r, c).border = { bottom: thin() };
+    r += 1;
+    const client = invoice.client;
+    const billTo = [
+      [client.name, { size: 12, bold: true, color: { argb: XL.ink } }],
+      [client.contact ? `Attn: ${client.contact}` : "", {}],
+      [client.address, {}],
+      [[client.phone, client.email].filter(Boolean).join("  ·  "), { color: { argb: XL.muted } }]
+    ].filter(([text]) => text);
+    const due = Math.max(0, Math.round((invoice.items.reduce((sum, i) => sum + i.qty * i.price, 0) - (invoice.paid || 0)) * 100) / 100);
+    const detailRows = [
+      ["Invoice no.", invoice.number],
+      ["Invoice date", dateText(invoice.date)],
+      ["Due date", dateText(invoice.dueDate)],
+      ["Terms", invoice.terms],
+      ["Amount due", due, XL.peso]
+    ];
+    const blockRows = Math.max(billTo.length, detailRows.length);
+    for (let i = 0; i < blockRows; i += 1) {
+      sheet.getRow(r + i).height = i === 0 ? 20 : 17;
+      if (billTo[i]) put(r + i, 1, 3, billTo[i][0], billTo[i][1], { wrapText: true });
+      if (detailRows[i]) {
+        const [label, value, format] = detailRows[i];
+        put(r + i, 4, 5, label, { size: 9, color: { argb: XL.muted } }, { indent: 1 }, { fill: fill(XL.tile) });
+        sheet.getCell(r + i, 5).fill = fill(XL.tile);
+        put(r + i, 6, 6, value, { size: 9.5, bold: true, color: { argb: XL.ink } }, { horizontal: "right" },
+          { numFmt: format || "General", fill: fill(XL.tile) });
+      }
+    }
+    r += blockRows + 1;
+
+    // Items table
+    const headers = [["#", "center"], ["DESCRIPTION", "left"], ["QTY", "right"], ["UNIT", "center"], ["UNIT PRICE", "right"], ["AMOUNT", "right"]];
+    headers.forEach(([text, horizontal], i) => {
+      const cell = sheet.getCell(r, i + 1);
+      cell.value = text;
+      cell.font = font({ size: 8.5, bold: true, color: { argb: XL.white } });
+      cell.fill = fill(XL.ink);
+      cell.alignment = { vertical: "middle", horizontal, indent: horizontal === "left" ? 1 : 0 };
+    });
+    sheet.getRow(r).height = 26;
+    r += 1;
+    const firstItemRow = r;
+    invoice.items.forEach((item, index) => {
+      const values = [index + 1, null, item.qty, item.unit, item.price, { formula: `C${r}*E${r}`, result: Math.round(item.qty * item.price * 100) / 100 }];
+      values.forEach((value, i) => {
+        const cell = sheet.getCell(r, i + 1);
+        if (i !== 1) cell.value = value;
+        cell.font = font({ bold: i === 5 });
+        cell.numFmt = i === 2 ? XL.int : i >= 4 ? XL.peso : "General";
+        cell.alignment = { vertical: "top", horizontal: headers[i][1], indent: headers[i][1] === "left" ? 1 : 0 };
+        cell.border = { bottom: thin() };
+        if (index % 2) cell.fill = fill(XL.band);
+      });
+      const desc = sheet.getCell(r, 2);
+      desc.value = item.detail
+        ? { richText: [{ text: item.description, font: font({ bold: true }) }, { text: `\n${item.detail}`, font: font({ size: 8.5, color: { argb: XL.muted } }) }] }
+        : item.description;
+      desc.alignment = { vertical: "top", horizontal: "left", wrapText: true, indent: 1 };
+      const lines = Math.ceil(item.description.length / 40) + (item.detail ? Math.ceil(item.detail.length / 46) : 0);
+      sheet.getRow(r).height = Math.max(22, lines * 13 + 9);
+      r += 1;
+    });
+    const lastItemRow = r - 1;
+
+    // Totals (right) and amount in words (left)
+    r += 1;
+    const subtotal = Math.round(invoice.items.reduce((sum, i) => sum + i.qty * i.price, 0) * 100) / 100;
+    const totalsRow = r;
+    const totalLine = (label, value, opts = {}) => {
+      put(r, 4, 5, label, { size: opts.big ? 10.5 : 9.5, bold: Boolean(opts.big), color: { argb: opts.big ? XL.white : XL.muted } }, { horizontal: "left", indent: 1 },
+        opts.big ? { fill: fill(XL.ink) } : {});
+      if (opts.big) sheet.getCell(r, 5).fill = fill(XL.ink);
+      const cell = put(r, 6, 6, value, { size: opts.big ? 12 : 10, bold: true, color: { argb: opts.big ? XL.white : XL.ink } }, { horizontal: "right" },
+        { numFmt: opts.numFmt || XL.peso, ...(opts.big ? { fill: fill(XL.ink) } : {}) });
+      if (!opts.big) for (let c = 4; c <= 6; c += 1) sheet.getCell(r, c).border = { bottom: thin() };
+      sheet.getRow(r).height = opts.big ? 28 : 20;
+      r += 1;
+      return cell;
+    };
+    totalLine("Subtotal", { formula: `SUM(F${firstItemRow}:F${lastItemRow})`, result: subtotal });
+    totalLine("Less: payments received", -(invoice.paid || 0), { numFmt: '"₱"#,##0.00;("₱"#,##0.00);"₱"0.00' });
+    totalLine("BALANCE DUE", { formula: `MAX(0,F${totalsRow}+F${totalsRow + 1})`, result: due }, { big: true });
+    put(totalsRow, 1, 3, "AMOUNT DUE IN WORDS", { size: 8, bold: true, color: { argb: XL.muted } });
+    sheet.mergeCells(totalsRow + 1, 1, totalsRow + 2, 3);
+    const words = sheet.getCell(totalsRow + 1, 1);
+    words.value = amountInWords(due);
+    words.font = font({ size: 9.5, italic: true, bold: true, color: { argb: XL.ink } });
+    words.alignment = { wrapText: true, vertical: "top" };
+
+    // How to pay
+    r += 1;
+    put(r, 1, W, "HOW TO PAY", { size: 8.5, bold: true, color: { argb: XL.ink } });
+    for (let c = 1; c <= W; c += 1) sheet.getCell(r, c).border = { bottom: thin(XL.ink) };
+    r += 1;
+    const pay = BUSINESS.payment || {};
+    const ways = [
+      `Cash: at our shop, ${BUSINESS.address} (Mon–Sat, 9:00 AM – 6:00 PM).`,
+      pay.gcashNumber ? `GCash: ${pay.gcashNumber}${pay.gcashName ? ` (${pay.gcashName})` : ""}` : "",
+      pay.bankName && pay.bankAccountNumber ? `Bank transfer: ${pay.bankName}, ${pay.bankAccountName ? `${pay.bankAccountName}, ` : ""}account no. ${pay.bankAccountNumber}` : "",
+      !pay.gcashNumber && !(pay.bankName && pay.bankAccountNumber) ? `GCash or bank transfer: call or text ${BUSINESS.phone} for our account details.` : "",
+      `Please write invoice no. ${invoice.number} as the reference and send us a photo of your receipt.`
+    ].filter(Boolean);
+    ways.forEach((text) => { put(r, 1, W, `•  ${text}`, { size: 9 }, { wrapText: true, indent: 1 }); sheet.getRow(r).height = 17; r += 1; });
+
+    if (invoice.notes) {
+      r += 1;
+      put(r, 1, W, "NOTES", { size: 8.5, bold: true, color: { argb: XL.ink } });
+      for (let c = 1; c <= W; c += 1) sheet.getCell(r, c).border = { bottom: thin(XL.ink) };
+      r += 1;
+      put(r, 1, W, invoice.notes, { size: 9 }, { wrapText: true, vertical: "top", indent: 1 });
+      sheet.getRow(r).height = Math.max(18, Math.ceil(invoice.notes.length / 95) * 13 + 6);
+      r += 1;
+    }
+
+    // Signatures
+    r += 2;
+    sheet.getRow(r).height = 28;
+    [[1, 2, "Prepared by", BUSINESS.name], [4, 6, "Received by (client)", "Signature over printed name / date"]].forEach(([from, to, label, sub]) => {
+      merge(r, from, to);
+      for (let c = from; c <= to; c += 1) sheet.getCell(r, c).border = { bottom: thin(XL.ink) };
+      put(r + 1, from, to, label, { size: 8.5, bold: true, color: { argb: XL.ink } }, { horizontal: "center" });
+      put(r + 2, from, to, sub, { size: 7.5, color: { argb: XL.muted } }, { horizontal: "center" });
+    });
+    r += 4;
+    put(r, 1, W, "Thank you for your business!", { size: 10, bold: true, italic: true, color: { argb: XL.ink } }, { horizontal: "center" });
+    sheet.getRow(r).height = 22;
+
+    sheet.pageSetup.printArea = `A1:F${r}`;
+    return { sheet, due };
+  }
+
   // Workbook-level details shown in File → Info.
   function describeWorkbook(workbook, subject) {
     workbook.creator = BUSINESS.name;
@@ -363,5 +580,5 @@ window.HuggerExcel = (() => {
     workbook.modified = new Date();
   }
 
-  return { BUSINESS, XL, addReportSheet, describeWorkbook, brandImages };
+  return { BUSINESS, XL, addReportSheet, addInvoiceSheet, amountInWords, describeWorkbook, brandImages };
 })();

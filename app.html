@@ -100,6 +100,7 @@
                 <button class="button button-quiet" id="export-button" type="button" data-views="inventory" title="Download materials as a plain CSV file">CSV</button>
               </div>
               <a class="button button-quiet" href="#clients" data-views="client"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg> All clients</a>
+              <button class="button button-quiet" type="button" id="invoice-current-client" data-views="client" title="Make an Excel invoice for this client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg> Create invoice</button>
               <button class="button button-quiet" type="button" id="edit-current-client" data-views="client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> Edit client</button>
               <button class="button button-primary" type="button" data-open-person data-views="client"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add person</button>
               <button class="button button-primary" type="button" data-open-person data-views="people"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add walk-in</button>
@@ -598,6 +599,23 @@
         <label class="field">Note (optional)<input id="adjust-note" maxlength="80" placeholder="e.g. Restocked from supplier"></label>
         <p class="form-error" id="adjust-error" role="alert" hidden></p>
         <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit" id="adjust-submit">Record movement</button></div>
+      </form>
+    </dialog>
+    <dialog class="app-dialog invoice-dialog" id="invoice-dialog" aria-labelledby="invoice-dialog-title">
+      <form id="invoice-form">
+        <div class="dialog-header">
+          <div><div class="eyebrow"><span class="eyebrow-line"></span> COLLECT PAYMENT</div><h2 id="invoice-dialog-title">Create invoice</h2><p class="dialog-subtitle" id="invoice-client-name"></p></div>
+          <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
+        </div>
+        <div class="invoice-preview" id="invoice-preview"></div>
+        <div class="form-grid">
+          <label class="field field-wide">Invoice no. <span class="required-mark">*</span><input id="invoice-number" required maxlength="40"></label>
+          <label class="field">Invoice date <span class="required-mark">*</span><input id="invoice-date" type="date" required></label>
+          <label class="field">Due date <span class="required-mark">*</span><input id="invoice-due" type="date" required></label>
+          <label class="field field-wide">Notes on the invoice (optional)<textarea id="invoice-notes" rows="2" maxlength="400" placeholder="e.g. 50% down payment received. Balance due upon delivery."></textarea></label>
+        </div>
+        <p class="form-error" id="invoice-error" role="alert" hidden></p>
+        <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit" id="invoice-submit">Download invoice</button></div>
       </form>
     </dialog>
     <dialog class="app-dialog" id="client-dialog" aria-labelledby="client-dialog-title">

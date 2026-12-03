@@ -1096,3 +1096,33 @@ body { background: var(--canvas); }
 @media (max-width: 800px) {
   .ai-panel { bottom: auto; max-height: calc(100vh - 170px); right: 12px; top: 72px; width: calc(100vw - 24px); }
 }
+
+/* ---- Sales: list / analysis switch ---- */
+.view-switch { background: #f2f1ee; border: 1px solid var(--line); border-radius: 999px; display: inline-flex; gap: 2px; margin-bottom: 18px; padding: 4px; }
+.view-switch-tab { background: transparent; border: 0; border-radius: 999px; color: var(--muted); font-size: 14px; font-weight: 600; padding: 9px 20px; }
+.view-switch-tab:hover { color: var(--ink); }
+.view-switch-tab.active { background: var(--ink); color: #fff; }
+.analysis-toolbar { align-items: center; display: flex; flex-wrap: wrap; gap: 10px 18px; justify-content: space-between; margin-bottom: 16px; }
+.analysis-note, .analysis-footnote { color: var(--muted); font-size: 12.5px; margin: 0; }
+.analysis-footnote { margin-top: 14px; }
+.analysis-board { --c-sales: #3d6fd1; --c-collected: #2b8a4e; margin-bottom: 4px; }
+.key-sales { background: var(--c-sales); }
+.key-collected { background: var(--c-collected); }
+.analysis-chart { height: 240px; }
+.trend-up { color: var(--green, #2b7a46); font-weight: 700; }
+.trend-down { color: var(--red, #b3261e); font-weight: 700; }
+.stat-card-alert .trend-up, .stat-card-alert .trend-down { color: inherit; }
+.analysis-split-rows { display: grid; gap: 10px; margin: 6px 0 14px; }
+.analysis-split-rows div { align-items: baseline; display: grid; font-size: 14px; gap: 10px; grid-template-columns: 1fr auto 44px; }
+.analysis-split-rows strong { color: var(--ink); font-size: 17px; font-variant-numeric: tabular-nums; }
+.analysis-split-rows small { color: var(--muted); font-size: 12px; text-align: right; }
+#analysis-split .split-bar { background: #3d6fd1; border-radius: 999px; display: flex; height: 10px; overflow: hidden; }
+#analysis-split .split-bar i { background: #e08a3c; border-right: 2px solid #fff; display: block; }
+.best-row { align-items: center; display: grid; font-size: 13px; gap: 12px; grid-template-columns: minmax(0, 150px) 1fr auto; padding: 7px 0; }
+.best-row + .best-row { border-top: 1px solid var(--line-soft, #eeede9); }
+.best-row span:first-child { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.best-row strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.best-bar { background: var(--c-track, #efeeea); border-radius: 999px; height: 8px; overflow: hidden; }
+.best-bar i { background: var(--c-sales); border-radius: 999px; display: block; height: 100%; }
+.analysis-empty { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+@media (max-width: 800px) { .analysis-board { grid-template-columns: minmax(0, 1fr); } }

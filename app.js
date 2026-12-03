@@ -157,7 +157,7 @@ function loadLocalState() {
 
 let state = mode === "local" ? loadLocalState() : { items: [], clients: [], people: [], activity: [] };
 let activeFilter = "all";
-const lastShown = { inventory: [], clients: [], people: [], client: [], activity: [], sales: [] };
+const lastShown = { inventory: [], clients: [], people: [], client: [], activity: [], sales: [], analysis: [] };
 let activeClientType = "all";
 let movementDirection = "in";
 
@@ -694,10 +694,11 @@ function showPage() {
   if (currentPage === "overview") renderMovementChart();
   if (currentPage === "client") renderClientPage();
   if (currentPage === "people") renderPeoplePage();
-  if (currentPage === "sales") renderSalesPage();
+  if (currentPage === "sales") { renderSalesPage(); renderSalesAnalysis(); }
   updatePersonButtons();
   const exportLabel = { overview: "Export all (Excel)", inventory: "Export materials", clients: "Export clients", people: "Export walk-ins", sales: "Export sales", client: "Export people", activity: "Export activity" }[currentPage] || "Export Excel";
   document.querySelectorAll("[data-export-excel]").forEach((button) => { button.lastChild.textContent = ` ${exportLabel}`; });
+  if (currentPage === "sales") setSalesView(activeSalesView);
 }
 
 // ---- Overview dashboard ----
@@ -1279,6 +1280,178 @@ function renderSalesPage() {
   $("#sales-totals").innerHTML = shown.length ? `sales <strong>${escapeHtml(peso.format(sum.amount))}</strong> · collected <strong>${escapeHtml(peso.format(sum.collected))}</strong> · balance <strong>${escapeHtml(peso.format(sum.balance))}</strong>` : "";
 }
 
+// ---- Sales analysis: daily / weekly / monthly / yearly, by order date ----
+// Every walk-in and every person under a client is an order with a date (createdAt).
+// Sales = amount due; collected = amount paid (counted on the order's date).
+// Client project amounts have no date, so they're shown in a note instead.
+let activeSalesView = "list";
+let analysisPeriod = "week";
+const PERIODS = {
+  day: { count: 14, noun: "day", plural: "days", current: "Today", previous: "yesterday", best: "Best days" },
+  week: { count: 12, noun: "week", plural: "weeks", current: "This week", previous: "last week", best: "Best weeks" },
+  month: { count: 12, noun: "month", plural: "months", current: "This month", previous: "last month", best: "Best months" },
+  year: { count: 5, noun: "year", plural: "years", current: "This year", previous: "last year", best: "Best years" }
+};
+function periodStart(date, period) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  if (period === "week") d.setDate(d.getDate() - ((d.getDay() + 6) % 7));       // weeks start on Monday
+  if (period === "month") d.setDate(1);
+  if (period === "year") { d.setMonth(0); d.setDate(1); }
+  return d;
+}
+function shiftPeriod(date, period, steps) {
+  const d = new Date(date);
+  if (period === "day") d.setDate(d.getDate() + steps);
+  if (period === "week") d.setDate(d.getDate() + steps * 7);
+  if (period === "month") d.setMonth(d.getMonth() + steps);
+  if (period === "year") d.setFullYear(d.getFullYear() + steps);
+  return d;
+}
+function periodLabel(start, period, long = false) {
+  if (period === "day") return start.toLocaleDateString(LOCALE, long ? { weekday: "short", month: "short", day: "numeric", year: "numeric" } : { month: "short", day: "numeric" });
+  if (period === "week") {
+    const end = shiftPeriod(start, "day", 6);
+    return long ? `${start.toLocaleDateString(LOCALE, { month: "short", day: "numeric" })} – ${end.toLocaleDateString(LOCALE, { month: "short", day: "numeric", year: "numeric" })}`
+      : start.toLocaleDateString(LOCALE, { month: "short", day: "numeric" });
+  }
+  if (period === "month") return start.toLocaleDateString(LOCALE, long ? { month: "long", year: "numeric" } : { month: "short" });
+  return String(start.getFullYear());
+}
+function analysisBuckets(period) {
+  const { count } = PERIODS[period];
+  const current = periodStart(new Date(), period);
+  const buckets = [];
+  for (let i = count - 1; i >= 0; i -= 1) {
+    const start = shiftPeriod(current, period, -i);
+    buckets.push({ start, end: shiftPeriod(start, period, 1), orders: 0, pieces: 0, sales: 0, collected: 0, walkin: 0, client: 0 });
+  }
+  const first = buckets[0].start.getTime();
+  for (const person of state.people) {
+    if (person.createdAt < first) continue;
+    const bucket = buckets.find((b) => person.createdAt >= b.start.getTime() && person.createdAt < b.end.getTime());
+    if (!bucket) continue;
+    bucket.orders += 1;
+    bucket.pieces += person.quantity;
+    bucket.sales += person.amountDue;
+    bucket.collected += person.amountPaid;
+    bucket[isWalkIn(person) ? "walkin" : "client"] += person.amountDue;
+  }
+  for (const b of buckets) for (const key of ["sales", "collected", "walkin", "client"]) b[key] = money2(b[key]);
+  return buckets;
+}
+const shortPeso = (value) => value >= 1e6 ? `₱${numberFormat.format(Math.round(value / 1e5) / 10)}M` : value >= 1e3 ? `₱${numberFormat.format(Math.round(value / 100) / 10)}k` : `₱${numberFormat.format(value)}`;
+function changeText(now, before, previousName) {
+  if (!before && !now) return `No change from ${previousName}`;
+  if (!before) return `New this period · none ${previousName}`;
+  const change = Math.round((now - before) / before * 100);
+  return `<span class="${change > 0 ? "trend-up" : change < 0 ? "trend-down" : ""}">${change > 0 ? "▲" : change < 0 ? "▼" : "■"} ${Math.abs(change)}%</span> vs ${previousName}`;
+}
+
+function renderSalesAnalysis() {
+  if (currentPage !== "sales" || activeSalesView !== "analysis") return;
+  const period = analysisPeriod;
+  const meta = PERIODS[period];
+  const buckets = analysisBuckets(period);
+  lastShown.analysis = buckets;
+  const now = buckets[buckets.length - 1];
+  const before = buckets[buckets.length - 2];
+  document.querySelectorAll("#analysis-periods [data-period]").forEach((button) => {
+    const on = button.dataset.period === period;
+    button.classList.toggle("active", on);
+    button.setAttribute("aria-pressed", String(on));
+  });
+
+  // KPI cards: this period vs the one before
+  const rate = now.sales ? Math.round(now.collected / now.sales * 100) : 0;
+  $("#analysis-stats").innerHTML = `
+    <article class="stat-card"><div class="stat-top"><span class="stat-label">${meta.current} · sales</span></div>
+      <div class="stat-value">${peso.format(now.sales)}</div><div class="stat-foot"><span>${changeText(now.sales, before.sales, meta.previous)}</span></div></article>
+    <article class="stat-card"><div class="stat-top"><span class="stat-label">${meta.current} · collected</span></div>
+      <div class="stat-value">${peso.format(now.collected)}</div><div class="stat-foot"><span>${now.sales ? `${rate}% of this ${meta.noun}'s sales` : changeText(now.collected, before.collected, meta.previous)}</span></div></article>
+    <article class="stat-card"><div class="stat-top"><span class="stat-label">${meta.current} · orders</span></div>
+      <div class="stat-value">${numberFormat.format(now.orders)}</div><div class="stat-foot"><span>${numberFormat.format(now.pieces)} pcs · ${changeText(now.orders, before.orders, meta.previous)}</span></div></article>
+    <article class="stat-card"><div class="stat-top"><span class="stat-label">Average per ${meta.noun}</span></div>
+      <div class="stat-value">${peso.format(money2(buckets.reduce((s, b) => s + b.sales, 0) / buckets.length))}</div><div class="stat-foot">over the last ${buckets.length} ${meta.plural}</div></article>`;
+
+  // Column chart: sales and collected per period
+  const totalSales = money2(buckets.reduce((s, b) => s + b.sales, 0));
+  const totalCollected = money2(buckets.reduce((s, b) => s + b.collected, 0));
+  $("#analysis-kicker").textContent = `Sales · last ${buckets.length} ${meta.plural}`;
+  $("#analysis-title").textContent = totalSales ? `${peso.format(totalSales)} in sales, ${peso.format(totalCollected)} collected` : `No sales in the last ${buckets.length} ${meta.plural}`;
+  const box = $("#analysis-chart");
+  const W = box.clientWidth || 700;
+  const H = box.clientHeight || 230;
+  const m = { top: 10, right: 4, bottom: 24, left: 48 };
+  const plotW = W - m.left - m.right;
+  const plotH = H - m.top - m.bottom;
+  const yMax = niceMax(Math.max(1, ...buckets.map((b) => Math.max(b.sales, b.collected))));
+  const y = (v) => m.top + plotH - v / yMax * plotH;
+  const band = plotW / buckets.length;
+  const barW = Math.max(4, Math.min(22, (band - 10) / 2));
+  const narrow = W < 520;
+  let svg = [0, yMax / 2, yMax].map((t) => `<line x1="${m.left}" x2="${W - m.right}" y1="${y(t)}" y2="${y(t)}" stroke="var(--c-grid)" stroke-width="1"/>
+    <text x="${m.left - 8}" y="${y(t) + 3}" text-anchor="end">${escapeHtml(shortPeso(t))}</text>`).join("");
+  buckets.forEach((b, i) => {
+    const cx = m.left + band * i + band / 2, base = y(0);
+    svg += `<path d="${columnPath(cx - barW - 1, base, barW, base - y(b.sales))}" fill="var(--c-sales)"/>`;
+    svg += `<path d="${columnPath(cx + 1, base, barW, base - y(b.collected))}" fill="var(--c-collected)"/>`;
+    if (!narrow || (buckets.length - 1 - i) % 2 === 0) {   // phones: every other label, always the latest
+      const label = i === buckets.length - 1 ? meta.current : periodLabel(b.start, period);
+      svg += `<text x="${cx}" y="${H - 6}" text-anchor="middle">${escapeHtml(label)}</text>`;
+    }
+    svg += `<rect class="hit" x="${m.left + band * i}" y="${m.top}" width="${band}" height="${plotH}" rx="4" data-tip="${tip(periodLabel(b.start, period, true),
+      `Sales: ${peso.format(b.sales)}`, `Collected: ${peso.format(b.collected)}`, `${plural(b.orders, "order")} · ${numberFormat.format(b.pieces)} pcs`)}"/>`;
+  });
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${svg}</svg>` +
+    (totalSales ? "" : `<p class="chart-overlay">Add walk-ins or people under clients. Their orders show up here by the date they were added.</p>`);
+  $("#analysis-table").innerHTML = tableHtml(["Period", "Orders", "Pieces", "Walk-in", "Clients", "Sales", "Collected", "Balance"],
+    [...buckets].reverse().map((b) => [periodLabel(b.start, period, true), numberFormat.format(b.orders), numberFormat.format(b.pieces),
+      peso.format(b.walkin), peso.format(b.client), peso.format(b.sales), peso.format(b.collected), peso.format(Math.max(0, money2(b.sales - b.collected)))]),
+    [1, 2, 3, 4, 5, 6, 7]);
+
+  // Walk-in vs clients this period
+  $("#split-kicker").textContent = meta.current;
+  const share = now.sales ? Math.round(now.walkin / now.sales * 100) : 0;
+  $("#analysis-split").innerHTML = now.sales ? `
+    <div class="split-rows analysis-split-rows">
+      <div><span><i class="kind-dot kind-walkin"></i>Walk-in</span><strong>${peso.format(now.walkin)}</strong><small>${share}%</small></div>
+      <div><span><i class="kind-dot kind-client"></i>Clients</span><strong>${peso.format(now.client)}</strong><small>${100 - share}%</small></div>
+    </div>
+    <div class="split-bar" role="img" aria-label="Walk-in ${share}% of sales, clients ${100 - share}%"><i style="width:${share}%"></i></div>`
+    : `<p class="analysis-empty">No orders ${meta.current.toLowerCase()} yet.</p>`;
+
+  // Best periods
+  $("#best-kicker").textContent = meta.best;
+  const best = [...buckets].filter((b) => b.sales > 0).sort((a, b) => b.sales - a.sales).slice(0, 5);
+  const top = best[0]?.sales || 1;
+  $("#analysis-best").innerHTML = best.length ? best.map((b) => `
+    <div class="best-row"><span>${escapeHtml(periodLabel(b.start, period, true))}</span>
+      <span class="best-bar"><i style="width:${(b.sales / top * 100).toFixed(1)}%"></i></span><strong>${peso.format(b.sales)}</strong></div>`).join("")
+    : `<p class="analysis-empty">No sales in the last ${buckets.length} ${meta.plural}.</p>`;
+
+  // Project amounts that have no date
+  const projects = state.clients.filter((client) => client.projectAmount > 0);
+  const projectTotal = money2(projects.reduce((s, c) => s + c.projectAmount, 0));
+  $("#analysis-footnote").textContent = projects.length
+    ? `Not in this analysis: ${plural(projects.length, "client project")} worth ${peso.format(projectTotal)}, because project amounts have no date. They're counted on the Sales list.`
+    : "";
+}
+
+function setSalesView(view) {
+  activeSalesView = view;
+  document.querySelectorAll("[data-sales-view]").forEach((tab) => {
+    const on = tab.dataset.salesView === view;
+    tab.classList.toggle("active", on);
+    tab.setAttribute("aria-selected", String(on));
+  });
+  $("#sales-list-view").hidden = view !== "list";
+  $("#sales-analysis-view").hidden = view !== "analysis";
+  document.querySelectorAll("[data-export-excel]").forEach((button) => {
+    if (currentPage === "sales") button.lastChild.textContent = view === "analysis" ? " Export analysis" : " Export sales";
+  });
+  if (view === "analysis") renderSalesAnalysis(); else renderSalesPage();
+}
+
 function renderClientPage() {
   if (currentPage !== "client") return;
   updateClientHeading();
@@ -1444,6 +1617,7 @@ function render() {
   renderClientPage();
   renderPeoplePage();
   renderSalesPage();
+  renderSalesAnalysis();
   updatePersonButtons();
 }
 
@@ -1792,6 +1966,29 @@ function salesReport(sales, filterNote = "") {
   };
 }
 
+function analysisReport(buckets, period) {
+  const meta = PERIODS[period];
+  const sum = (key) => money2(buckets.reduce((s, b) => s + b[key], 0));
+  const name = period === "day" ? "Daily" : `${period[0].toUpperCase()}${period.slice(1)}ly`;
+  return {
+    name: "Sales analysis", title: `Sales analysis — ${name.toLowerCase()} (last ${buckets.length} ${meta.plural})`,
+    filterNote: "By order date · walk-ins and people under clients",
+    figures: [["Sales", sum("sales"), XL.peso], ["Collected", sum("collected"), XL.peso], ["Balance", Math.max(0, money2(sum("sales") - sum("collected"))), XL.peso],
+      ["Orders", buckets.reduce((s, b) => s + b.orders, 0), XL.int], [`Average per ${meta.noun}`, money2(sum("sales") / buckets.length), XL.peso]],
+    columns: [
+      { header: name.replace(/ly$/, "").replace("Dai", "Day"), width: 26, bold: true }, { header: "Orders", width: 9, format: XL.int }, { header: "Pieces", width: 9, format: XL.int },
+      { header: "Walk-in sales", width: 15, format: XL.peso }, { header: "Client sales", width: 15, format: XL.peso },
+      { header: "Total sales", width: 15, format: XL.peso }, { header: "Collected", width: 15, format: XL.peso },
+      { header: "Balance", width: 15, format: XL.peso, flag: (value) => value > 0 }, { header: "Collected %", width: 12, format: "0%" }
+    ],
+    rows: buckets.map((b) => [periodLabel(b.start, period, true), b.orders, b.pieces, b.walkin, b.client, b.sales, b.collected,
+      Math.max(0, money2(b.sales - b.collected)), b.sales ? b.collected / b.sales : 0]),
+    totals: ["Total", buckets.reduce((s, b) => s + b.orders, 0), buckets.reduce((s, b) => s + b.pieces, 0), sum("walkin"), sum("client"),
+      sum("sales"), sum("collected"), Math.max(0, money2(sum("sales") - sum("collected"))), sum("sales") ? sum("collected") / sum("sales") : 0],
+    notes: ["Client project amounts have no date, so they are not included here; see the Sales list for them."]
+  };
+}
+
 function peopleReport(people, { client = null, filterNote = "", walkIn = false } = {}) {
   const withClient = !client && !walkIn;
   const due = people.reduce((sum, person) => sum + person.amountDue, 0);
@@ -1888,6 +2085,10 @@ async function exportExcel() {
     reports = [peopleReport(people, { walkIn: true, filterNote: note })];
     filename = "hugger-walk-ins";
     message = `Exported ${plural(people.length, "walk-in customer")}.`;
+  } else if (currentPage === "sales" && activeSalesView === "analysis") {
+    reports = [analysisReport(lastShown.analysis, analysisPeriod)];
+    filename = `hugger-sales-analysis-${analysisPeriod === "day" ? "daily" : `${analysisPeriod}ly`}`;
+    message = `Exported the ${analysisPeriod === "day" ? "daily" : `${analysisPeriod}ly`} sales analysis.`;
   } else if (currentPage === "sales") {
     reports = [salesReport(lastShown.sales, note)];
     filename = "hugger-sales";
@@ -2120,6 +2321,30 @@ $("#sales-tabs").addEventListener("click", (event) => {
   renderSalesPage();
 });
 $("#sales-search").addEventListener("input", renderSalesPage);
+document.querySelectorAll("[data-sales-view]").forEach((tab) => tab.addEventListener("click", () => setSalesView(tab.dataset.salesView)));
+$("#analysis-periods").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-period]");
+  if (!button) return;
+  analysisPeriod = button.dataset.period;
+  renderSalesAnalysis();
+});
+// Tooltips and resizing for the analysis chart
+{
+  const board = $(".analysis-board");
+  const tipBox = $("#chart-tip");
+  board.addEventListener("pointermove", (event) => {
+    const target = event.target.closest("[data-tip]");
+    if (!target) { tipBox.hidden = true; return; }
+    let lines;
+    try { lines = JSON.parse(target.dataset.tip); } catch { return; }
+    tipBox.innerHTML = `<strong>${escapeHtml(lines[0])}</strong>${lines.slice(1).map((line) => `<div>${escapeHtml(line)}</div>`).join("")}`;
+    tipBox.hidden = false;
+    tipBox.style.left = `${Math.min(window.innerWidth - tipBox.offsetWidth - 8, Math.max(8, event.clientX + 14))}px`;
+    tipBox.style.top = `${event.clientY - tipBox.offsetHeight - 12 < 8 ? event.clientY + 16 : event.clientY - tipBox.offsetHeight - 12}px`;
+  });
+  board.addEventListener("pointerleave", () => { tipBox.hidden = true; });
+  new ResizeObserver(() => renderSalesAnalysis()).observe($("#analysis-chart"));
+}
 $("#sales-payment").addEventListener("change", renderSalesPage);
 for (const id of ["#all-people-course", "#all-people-payment", "#all-people-status"]) $(id).addEventListener("change", renderPeoplePage);
 $("#people-status-filter").addEventListener("change", renderClientPage);

@@ -416,6 +416,11 @@
           </div>
 
           <div class="view" data-view="sales" hidden>
+          <div class="view-switch" role="tablist" aria-label="Sales views">
+            <button type="button" role="tab" class="view-switch-tab active" aria-selected="true" data-sales-view="list">Sales list</button>
+            <button type="button" role="tab" class="view-switch-tab" aria-selected="false" data-sales-view="analysis">Analysis</button>
+          </div>
+          <div id="sales-list-view">
           <section class="stats-grid client-stats" id="sales-stats" aria-label="Sales summary"></section>
           <section class="inventory-section">
             <div class="inventory-card">
@@ -457,6 +462,42 @@
               <div class="table-footer"><span id="sales-count">0 sales</span><span id="sales-totals"></span></div>
             </div>
           </section>
+          </div>
+
+          <div id="sales-analysis-view" hidden>
+            <div class="analysis-toolbar">
+              <div class="filter-tabs" id="analysis-periods" role="group" aria-label="Group sales by">
+                <button class="filter-tab" type="button" data-period="day">Daily</button>
+                <button class="filter-tab active" type="button" data-period="week" aria-pressed="true">Weekly</button>
+                <button class="filter-tab" type="button" data-period="month">Monthly</button>
+                <button class="filter-tab" type="button" data-period="year">Yearly</button>
+              </div>
+              <p class="analysis-note">By order date · walk-ins and people under clients</p>
+            </div>
+            <section class="stats-grid client-stats" id="analysis-stats" aria-label="Sales this period"></section>
+            <section class="dashboard analysis-board" aria-label="Sales analysis charts">
+              <article class="chart-card chart-card-wide">
+                <header class="chart-head">
+                  <div><span class="chart-kicker" id="analysis-kicker">Sales · last 12 weeks</span><h3 id="analysis-title">No sales yet</h3></div>
+                  <div class="chart-legend" aria-label="Legend">
+                    <span><i class="key key-sales"></i>Sales</span>
+                    <span><i class="key key-collected"></i>Collected</span>
+                  </div>
+                </header>
+                <div class="movement-chart analysis-chart" id="analysis-chart" role="img" aria-label="Column chart of sales and collections per period"></div>
+                <details class="chart-table"><summary>View as table</summary><div id="analysis-table"></div></details>
+              </article>
+              <article class="chart-card">
+                <header class="chart-head"><div><span class="chart-kicker" id="split-kicker">This week</span><h3>Walk-in vs clients</h3></div></header>
+                <div id="analysis-split"></div>
+              </article>
+              <article class="chart-card">
+                <header class="chart-head"><div><span class="chart-kicker" id="best-kicker">Best weeks</span><h3>Highest sales</h3></div></header>
+                <div id="analysis-best"></div>
+              </article>
+            </section>
+            <p class="analysis-footnote" id="analysis-footnote"></p>
+          </div>
           </div>
 
           <div class="view" data-view="activity" hidden>

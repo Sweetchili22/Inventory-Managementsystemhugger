@@ -30,7 +30,7 @@ window.HuggerExcel = (() => {
     peso: '"₱"#,##0.00;[Red]-"₱"#,##0.00', int: "#,##0", num: "General", date: "dd mmm yyyy, h:mm AM/PM"
   };
 
-  const CODES = { Materials: "MAT", Clients: "CLI", People: "PPL", "Walk-ins": "WLK", Sales: "SAL", Activity: "ACT" };
+  const CODES = { Materials: "MAT", Clients: "CLI", People: "PPL", "Walk-ins": "WLK", Sales: "SAL", "Sales analysis": "ANL", Activity: "ACT" };
   const pad = (n) => String(n).padStart(2, "0");
   const referenceFor = (name, at) =>
     `HT76-${CODES[name] || "RPT"}-${at.getFullYear()}${pad(at.getMonth() + 1)}${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}`;

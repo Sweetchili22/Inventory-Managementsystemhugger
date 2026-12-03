@@ -379,7 +379,7 @@ function showLogin() {
 
 async function connectSupabase() {
   setSyncNote("connecting");
-  sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_PUBLISHABLE_KEY);
+  sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_PUBLISHABLE_KEY, window.HUGGER_AUTH);
   sb.auth.onAuthStateChange((event, session) => {
     if (event === "SIGNED_OUT") window.location.replace("index.html");
     else if (session) window.setTimeout(onSignedIn);
@@ -2044,6 +2044,22 @@ $("#calendar").addEventListener("click", (event) => {
 $("#lock-button").addEventListener("click", async () => {
   try { await sb?.auth.signOut(); } finally { window.location.replace("index.html"); }
 });
+
+// Auto-lock: no taps, clicks or typing for HUGGER_IDLE_LOCK_MINUTES → back to the PIN page.
+if (useSupabase) {
+  const idleMs = (Number(window.HUGGER_IDLE_LOCK_MINUTES) || 15) * 60 * 1000;
+  let lastActive = Date.now();
+  for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
+    window.addEventListener(type, () => { lastActive = Date.now(); }, { passive: true, capture: true });
+  }
+  // Checked on a timer and when the tab comes back, so a sleeping laptop also locks.
+  const checkIdle = async () => {
+    if (!supabaseStarted || Date.now() - lastActive < idleMs) return;
+    try { await sb?.auth.signOut({ scope: "local" }); } finally { window.location.replace("index.html"); }
+  };
+  window.setInterval(checkIdle, 30 * 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkIdle(); });
+}
 
 // Small bridge so website.js (online orders & products) can reuse the app's
 // Supabase session, toasts and People records.

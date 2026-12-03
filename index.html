@@ -201,7 +201,7 @@
       let showDigits = false;
 
       const sb = window.supabase?.createClient && window.SUPABASE_URL && window.SUPABASE_PUBLISHABLE_KEY
-        ? window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_PUBLISHABLE_KEY) : null;
+        ? window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_PUBLISHABLE_KEY, window.HUGGER_AUTH) : null;
 
       // Greeting and live Philippine date/time
       function tick() {

@@ -387,7 +387,8 @@ window.HuggerExcel = (() => {
 
   // ---- Invoice sheet: one client, what they owe, and how to pay ----
   // invoice = { number, date, dueDate, terms, client: {name, contact, address, phone, email},
-  //             items: [{ description, detail, qty, unit, price }], paid, notes }
+  //             items: [{ description, detail, qty, unit, price }],
+  //             payments: [{ name, detail, method, reference, amount }], paid, notes }
   function addInvoiceSheet(workbook, images, invoice) {
     const { letterheadId = null, logoId = null } = images || {};
     const columns = [{ width: 5 }, { width: 44 }, { width: 9 }, { width: 8 }, { width: 15 }, { width: 18 }];
@@ -502,6 +503,49 @@ window.HuggerExcel = (() => {
     });
     const lastItemRow = r - 1;
 
+    // Payments received: every payment counted on this invoice (client and each person)
+    const payments = (invoice.payments || []).filter((p) => p.amount > 0);
+    let paymentsTotalRow = null;
+    if (payments.length) {
+      r += 1;
+      put(r, 1, W, "PAYMENTS RECEIVED", { size: 8.5, bold: true, color: { argb: XL.ink } });
+      for (let c = 1; c <= W; c += 1) sheet.getCell(r, c).border = { bottom: thin(XL.ink) };
+      sheet.getRow(r).height = 20;
+      r += 1;
+      [["#", 1, 1, "center"], ["PAID BY", 2, 2, "left"], ["METHOD", 3, 4, "center"], ["RECEIPT / REF.", 5, 5, "left"], ["AMOUNT", 6, 6, "right"]]
+        .forEach(([text, from, to, horizontal]) => {
+          put(r, from, to, text, { size: 8, bold: true, color: { argb: XL.ink } }, { horizontal, indent: horizontal === "left" ? 1 : 0 });
+          for (let c = from; c <= to; c += 1) { sheet.getCell(r, c).fill = fill(XL.total); }
+        });
+      sheet.getRow(r).height = 20;
+      r += 1;
+      const firstPayRow = r;
+      payments.forEach((p, index) => {
+        put(r, 1, 1, index + 1, { size: 9 }, { horizontal: "center" });
+        const who = sheet.getCell(r, 2);
+        who.value = p.detail ? { richText: [{ text: p.name, font: font({ size: 9.5, bold: true }) }, { text: `  ·  ${p.detail}`, font: font({ size: 8.5, color: { argb: XL.muted } }) }] } : p.name;
+        who.font = font({ size: 9.5, bold: true });
+        who.alignment = { vertical: "middle", horizontal: "left", indent: 1, wrapText: true };
+        put(r, 3, 4, p.method || "—", { size: 9 }, { horizontal: "center" });
+        put(r, 5, 5, p.reference || "—", { size: 9 }, { horizontal: "left", indent: 1, shrinkToFit: true });
+        put(r, 6, 6, p.amount, { size: 9.5 }, { horizontal: "right" }, { numFmt: XL.peso });
+        for (let c = 1; c <= W; c += 1) {
+          const cell = sheet.getCell(r, c);
+          cell.border = { bottom: thin() };
+          if (index % 2) cell.fill = fill(XL.band);
+        }
+        sheet.getRow(r).height = (p.name.length + (p.detail || "").length) > 42 ? 30 : 19;
+        r += 1;
+      });
+      put(r, 1, 5, "Total payments received", { size: 9.5, bold: true, color: { argb: XL.ink } }, { horizontal: "right", indent: 1 });
+      put(r, 6, 6, { formula: `SUM(F${firstPayRow}:F${r - 1})`, result: Math.round(payments.reduce((sum, p) => sum + p.amount, 0) * 100) / 100 },
+        { size: 10, bold: true, color: { argb: XL.ink } }, { horizontal: "right" }, { numFmt: XL.peso });
+      for (let c = 1; c <= W; c += 1) sheet.getCell(r, c).border = { top: thin(XL.ink) };
+      sheet.getRow(r).height = 22;
+      paymentsTotalRow = r;
+      r += 1;
+    }
+
     // Totals (right) and amount in words (left)
     r += 1;
     const subtotal = Math.round(invoice.items.reduce((sum, i) => sum + i.qty * i.price, 0) * 100) / 100;
@@ -518,7 +562,9 @@ window.HuggerExcel = (() => {
       return cell;
     };
     totalLine("Subtotal", { formula: `SUM(F${firstItemRow}:F${lastItemRow})`, result: subtotal });
-    totalLine("Less: payments received", -(invoice.paid || 0), { numFmt: '"₱"#,##0.00;("₱"#,##0.00);"₱"0.00' });
+    totalLine("Less: payments received",
+      paymentsTotalRow ? { formula: `-F${paymentsTotalRow}`, result: -(invoice.paid || 0) } : -(invoice.paid || 0),
+      { numFmt: '"₱"#,##0.00;("₱"#,##0.00);"₱"0.00' });
     totalLine("BALANCE DUE", { formula: `MAX(0,F${totalsRow}+F${totalsRow + 1})`, result: due }, { big: true });
     put(totalsRow, 1, 3, "AMOUNT DUE IN WORDS", { size: 8, bold: true, color: { argb: XL.muted } });
     sheet.mergeCells(totalsRow + 1, 1, totalsRow + 2, 3);

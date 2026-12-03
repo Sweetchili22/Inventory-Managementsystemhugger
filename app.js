@@ -1165,13 +1165,15 @@ function salesEntries() {
     const people = peopleOf(client.id);
     const fromProject = Boolean(client.projectAmount || client.amountCollected);
     const amount = fromProject ? client.projectAmount : money2(people.reduce((sum, p) => sum + p.amountDue, 0));
-    const collected = fromProject ? client.amountCollected : money2(people.reduce((sum, p) => sum + p.amountPaid, 0));
-    const balance = fromProject ? projectRemaining(client) : money2(people.reduce((sum, p) => sum + balanceOf(p), 0));
+    // Project: client's "Amount collected" + its people's payments (same as on the invoice).
+    const peoplePaid = money2(people.reduce((sum, p) => sum + p.amountPaid, 0));
+    const collected = fromProject ? money2((client.amountCollected || 0) + peoplePaid) : peoplePaid;
+    const balance = fromProject ? Math.max(0, money2(client.projectAmount - collected)) : money2(people.reduce((sum, p) => sum + balanceOf(p), 0));
     const type = safeType(client.type);
     return {
       kind: "client", id: client.id, name: client.name, category: type,
       description: [client.notes, client.quantity ? `${numberFormat.format(client.quantity)} pcs` : "",
-        fromProject ? "Project amount" : `From ${plural(people.length, "person's", "people's")} payments`].filter(Boolean).join(" · "),
+        fromProject ? (peoplePaid ? "Project amount · incl. people payments" : "Project amount") : `From ${plural(people.length, "person's", "people's")} payments`].filter(Boolean).join(" · "),
       receiptNo: "", payment: "", status: client.status,
       amount, collected, balance, at: 0
     };
@@ -1925,6 +1927,20 @@ async function exportExcel() {
 // ---- Invoices: one Excel invoice per client, for collecting what they still owe ----
 // What gets billed: the client's project amount (less amount collected), or, when no project amount
 // is set, each person's order under the client (less what they've paid).
+// Payments counted on an invoice: the client's own "Amount collected" plus every person's payment.
+function invoicePayments(client, { includeClient = true } = {}) {
+  const people = [...peopleOf(client.id)].filter((person) => person.amountPaid > 0)
+    .sort((x, y) => x.course.localeCompare(y.course) || x.name.localeCompare(y.name));
+  return [
+    ...(includeClient && client.amountCollected > 0 ? [{ name: client.name, detail: "Amount collected (client)", method: "—", reference: "", amount: client.amountCollected }] : []),
+    ...people.map((person) => ({
+      name: person.name, detail: person.course,
+      method: person.payment, reference: [person.receiptNo && `#${person.receiptNo}`, person.payment === "GCash" && person.gcashRef].filter(Boolean).join(" · "),
+      amount: person.amountPaid
+    }))
+  ];
+}
+
 function invoiceFor(client) {
   const people = peopleOf(client.id);
   const exact = (total, qty) => qty > 0 && Math.round(total * 100) % qty === 0;
@@ -1939,7 +1955,8 @@ function invoiceFor(client) {
         qty: perPiece ? qty : 1, unit: perPiece ? "pcs" : "lot",
         price: perPiece ? money2(client.projectAmount / qty) : client.projectAmount
       }],
-      paid: client.amountCollected || 0
+      payments: invoicePayments(client),
+      paid: money2(invoicePayments(client).reduce((sum, p) => sum + p.amount, 0))
     };
   }
   const billed = [...people].filter((person) => person.amountDue > 0)
@@ -1955,7 +1972,8 @@ function invoiceFor(client) {
         price: perPiece ? money2(person.amountDue / person.quantity) : person.amountDue
       };
     }),
-    paid: money2(billed.reduce((sum, person) => sum + person.amountPaid, 0))
+    payments: invoicePayments(client, { includeClient: false }),
+    paid: money2(invoicePayments(client, { includeClient: false }).reduce((sum, p) => sum + p.amount, 0))
   };
 }
 
@@ -1981,7 +1999,7 @@ function openInvoiceDialog(client) {
   $("#invoice-preview").innerHTML = `
     <div><span>Billed from</span><strong>${escapeHtml(invoice.source)}</strong></div>
     <div><span>Total</span><strong>${peso.format(total)}</strong></div>
-    <div><span>Paid</span><strong>${peso.format(invoice.paid)}</strong></div>
+    <div><span>Paid (${numberFormat.format(invoice.payments.length)})</span><strong>${peso.format(invoice.paid)}</strong></div>
     <div class="${due > 0 ? "owe" : "paid"}"><span>Balance due</span><strong>${peso.format(due)}</strong></div>`;
   $("#invoice-dialog").showModal();
   $("#invoice-number").focus();
@@ -2001,7 +2019,7 @@ async function handleInvoiceSubmit(event) {
   if (Number.isNaN(date.getTime()) || Number.isNaN(dueDate.getTime())) return fail("Enter the invoice date and due date.");
   if (dueDate < date) return fail("The due date can't be before the invoice date.");
   const days = Math.round((dueDate - date) / 86400000);
-  const { items, paid } = invoiceFor(client);
+  const { items, payments, paid } = invoiceFor(client);
   const button = $("#invoice-submit");
   button.disabled = true;
   try {
@@ -2011,7 +2029,7 @@ async function handleInvoiceSubmit(event) {
     const { due } = addInvoiceSheet(workbook, images, {
       number, date, dueDate, terms: days === 0 ? "Due on receipt" : `Due in ${days} days`,
       client: { name: client.name, contact: client.contact, address: client.address, phone: client.phone, email: client.email },
-      items, paid, notes: $("#invoice-notes").value.trim()
+      items, payments, paid, notes: $("#invoice-notes").value.trim()
     });
     const blob = new Blob([await workbook.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     const saved = await saveFile(`${fileSlug(number)}-${fileSlug(client.name)}.xlsx`, blob);

@@ -47,6 +47,10 @@
             <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5h8l1.5 3-2.5 1.5V20.5H9V8L6.5 6.5z"/><path d="M10 3.5c.3 1.3 1 2 2 2s1.7-.7 2-2"/><path d="M11 11h2M11 14h2"/></svg></span> Walk-in
             <span class="nav-count" id="nav-people-count">0</span>
           </a>
+          <a class="nav-link" href="#sales">
+            <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span> Sales
+            <span class="nav-count" id="nav-sales-count">0</span>
+          </a>
           <a class="nav-link" href="#activity">
             <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span> Stock activity
           </a>
@@ -90,7 +94,7 @@
           <section class="page-heading">
             <p class="page-subtitle" id="page-subtitle">Stock, payments and clients at a glance.</p>
             <div class="heading-actions">
-              <div class="button-group" data-views="overview inventory clients activity client people">
+              <div class="button-group" data-views="overview inventory clients activity client people sales">
                 <button class="button button-quiet" type="button" data-export-excel title="Download a formatted Excel report of this page"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg> Export Excel</button>
                 <button class="button button-quiet" id="export-button" type="button" data-views="inventory" title="Download materials as a plain CSV file">CSV</button>
               </div>
@@ -402,6 +406,50 @@
                 </div>
               </div>
               <div class="table-footer"><span id="all-people-count">0 people</span><span id="all-people-totals"></span></div>
+            </div>
+          </section>
+          </div>
+
+          <div class="view" data-view="sales" hidden>
+          <section class="stats-grid client-stats" id="sales-stats" aria-label="Sales summary"></section>
+          <section class="inventory-section">
+            <div class="inventory-card">
+              <div class="table-toolbar">
+                <div class="filter-tabs" id="sales-tabs" role="group" aria-label="Show walk-in or client sales"></div>
+                <div class="toolbar-controls toolbar-wrap">
+                  <label class="search-box">
+                    <span aria-hidden="true">⌕</span>
+                    <input id="sales-search" type="search" placeholder="Search name, description, receipt..." aria-label="Search sales">
+                  </label>
+                  <label class="select-wrap">
+                    <span class="sr-only">Filter by payment</span>
+                    <select id="sales-payment" aria-label="Filter by payment"><option value="all">Paid &amp; unpaid</option><option value="balance">With balance</option><option value="paid">Fully paid</option></select>
+                    <span class="select-caret" aria-hidden="true">⌄</span>
+                  </label>
+                </div>
+              </div>
+              <div class="table-scroll">
+                <table class="sales-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">CUSTOMER</th>
+                      <th scope="col">DESCRIPTION</th>
+                      <th scope="col" class="num">AMOUNT</th>
+                      <th scope="col" class="num">COLLECTED</th>
+                      <th scope="col" class="num">BALANCE</th>
+                      <th scope="col">STATUS</th>
+                      <th scope="col"><span class="sr-only">Actions</span></th>
+                    </tr>
+                  </thead>
+                  <tbody id="sales-body"></tbody>
+                </table>
+                <div class="empty-state" id="sales-empty" hidden>
+                  <span class="empty-icon" aria-hidden="true">₱</span>
+                  <strong id="sales-empty-title">No sales yet</strong>
+                  <p id="sales-empty-text">Sales show up here once a walk-in customer has an amount, or a client has a project amount.</p>
+                </div>
+              </div>
+              <div class="table-footer"><span id="sales-count">0 sales</span><span id="sales-totals"></span></div>
             </div>
           </section>
           </div>

@@ -163,7 +163,7 @@ function loadLocalState() {
 
 let state = mode === "local" ? loadLocalState() : { items: [], clients: [], people: [], activity: [] };
 let activeFilter = "all";
-const lastShown = { inventory: [], clients: [], people: [], client: [], activity: [] };
+const lastShown = { inventory: [], clients: [], people: [], client: [], activity: [], sales: [] };
 let activeClientType = "all";
 let movementDirection = "in";
 
@@ -517,6 +517,7 @@ function updateStats() {
   $("#nav-item-count").textContent = numberFormat.format(state.items.length);
   $("#nav-client-count").textContent = numberFormat.format(state.clients.length);
   $("#nav-people-count").textContent = numberFormat.format(walkIns().length);
+  $("#nav-sales-count").textContent = numberFormat.format(salesEntries().length);
   $("#all-count").textContent = numberFormat.format(state.items.length);
   $("#low-count").textContent = numberFormat.format(lowCount);
   $("#notification-dot").hidden = lowCount === 0;
@@ -665,6 +666,7 @@ const PAGES = {
   inventory: { title: "Inventory", eyebrow: "Workroom stock", subtitle: "Every fabric, thread and notion, with what's running low.", search: "Search materials..." },
   clients: { title: "Clients", eyebrow: "Who we sew for", subtitle: "Hospitals, schools and the other teams we dress.", search: "Search clients..." },
   people: { title: "Walk-in", eyebrow: "Walk-in customers", subtitle: "Walk-in orders and payments, kept separate from client projects.", search: "Search walk-ins..." },
+  sales: { title: "Sales", eyebrow: "Walk-ins & clients", subtitle: "Every sale in one place, kept in separate sections for walk-in customers and client projects.", search: "Search sales..." },
   activity: { title: "Stock activity", eyebrow: "Live log", subtitle: "Every delivery, usage and change, newest first.", search: "Search people..." },
   website: { title: "Website", eyebrow: "Online shop", subtitle: "Orders and quote requests from the website, and the products it shows.", search: "Search orders..." }
 };
@@ -698,8 +700,9 @@ function showPage() {
   if (currentPage === "overview") renderMovementChart();
   if (currentPage === "client") renderClientPage();
   if (currentPage === "people") renderPeoplePage();
+  if (currentPage === "sales") renderSalesPage();
   updatePersonButtons();
-  const exportLabel = { overview: "Export all (Excel)", inventory: "Export materials", clients: "Export clients", people: "Export walk-ins", client: "Export people", activity: "Export activity" }[currentPage] || "Export Excel";
+  const exportLabel = { overview: "Export all (Excel)", inventory: "Export materials", clients: "Export clients", people: "Export walk-ins", sales: "Export sales", client: "Export people", activity: "Export activity" }[currentPage] || "Export Excel";
   document.querySelectorAll("[data-export-excel]").forEach((button) => { button.lastChild.textContent = ` ${exportLabel}`; });
 }
 
@@ -1145,6 +1148,140 @@ function renderPeoplePage() {
   $("#all-people-totals").innerHTML = shown.length ? `<strong>${numberFormat.format(pieces)} pcs</strong> · balance <strong>${escapeHtml(peso.format(balance))}</strong>` : "";
 }
 
+// ---- Sales tab (#sales): walk-in customers and client projects together, in separate sections ----
+// Walk-in sale = one walk-in order (amount due / paid).
+// Client sale = the client's project amount / amount collected; if none is set yet,
+// the totals of that client's people payments are used instead.
+const SALE_KINDS = [
+  { id: "walkin", label: "Walk-in customers", short: "Walk-in" },
+  { id: "client", label: "Client projects", short: "Client" }
+];
+let activeSalesTab = "all";
+
+function salesEntries() {
+  const walkInSales = walkIns().map((person) => ({
+    kind: "walkin", id: person.id, name: person.name,
+    category: "Walk-in",
+    description: [person.course, `${numberFormat.format(person.quantity)} pcs`, person.notes].filter(Boolean).join(" · "),
+    receiptNo: person.receiptNo, payment: person.payment, status: person.status,
+    amount: person.amountDue, collected: person.amountPaid, balance: balanceOf(person), at: person.createdAt
+  }));
+  const clientSales = state.clients.map((client) => {
+    const people = peopleOf(client.id);
+    const fromProject = Boolean(client.projectAmount || client.amountCollected);
+    const amount = fromProject ? client.projectAmount : money2(people.reduce((sum, p) => sum + p.amountDue, 0));
+    const collected = fromProject ? client.amountCollected : money2(people.reduce((sum, p) => sum + p.amountPaid, 0));
+    const balance = fromProject ? projectRemaining(client) : money2(people.reduce((sum, p) => sum + balanceOf(p), 0));
+    const type = safeType(client.type);
+    return {
+      kind: "client", id: client.id, name: client.name, category: type,
+      description: [client.notes, client.quantity ? `${numberFormat.format(client.quantity)} pcs` : "",
+        fromProject ? "Project amount" : `From ${plural(people.length, "person's", "people's")} payments`].filter(Boolean).join(" · "),
+      receiptNo: "", payment: "", status: client.status,
+      amount, collected, balance, at: 0
+    };
+  }).filter((sale) => sale.amount > 0 || sale.collected > 0);
+  return [...walkInSales, ...clientSales];
+}
+
+function salesSum(list) {
+  return {
+    amount: money2(list.reduce((sum, s) => sum + s.amount, 0)),
+    collected: money2(list.reduce((sum, s) => sum + s.collected, 0)),
+    balance: money2(list.reduce((sum, s) => sum + s.balance, 0))
+  };
+}
+
+function salesStatsHtml(all) {
+  const total = salesSum(all);
+  const part = (kind) => salesSum(all.filter((s) => s.kind === kind));
+  const w = part("walkin"), c = part("client");
+  const share = total.amount ? Math.round(w.amount / total.amount * 100) : 0;
+  const owing = all.filter((s) => s.balance > 0).length;
+  return `
+    <article class="stat-card">
+      <div class="stat-top"><span class="stat-label">Total sales</span></div>
+      <div class="stat-value">${peso.format(total.amount)}</div>
+      <div class="stat-foot">${plural(all.length, "sale")}</div>
+    </article>
+    <article class="stat-card">
+      <div class="stat-top"><span class="stat-label">Collected</span></div>
+      <div class="stat-value">${peso.format(total.collected)}</div>
+      <div class="stat-foot">${percent(total.collected, total.amount)} of total sales</div>
+    </article>
+    <article class="stat-card${total.balance > 0 ? " stat-card-alert" : ""}">
+      <div class="stat-top"><span class="stat-label">Balance to collect</span></div>
+      <div class="stat-value">${peso.format(total.balance)}</div>
+      <div class="stat-foot">${owing ? `${plural(owing, "sale")} not fully paid` : "Everything is paid"}</div>
+    </article>
+    <article class="stat-card sales-split">
+      <div class="stat-top"><span class="stat-label">Walk-in vs clients</span></div>
+      <div class="split-rows">
+        <div><span><i class="kind-dot kind-walkin"></i>Walk-in</span><strong>${peso.format(w.amount)}</strong></div>
+        <div><span><i class="kind-dot kind-client"></i>Clients</span><strong>${peso.format(c.amount)}</strong></div>
+      </div>
+      <div class="split-bar" role="img" aria-label="Walk-in ${share}% of sales, clients ${100 - share}%"><i style="width:${share}%"></i></div>
+    </article>`;
+}
+
+function saleRow(sale) {
+  const paidState = sale.amount === 0 ? "No amount set" : sale.balance === 0 ? "Fully paid" : "";
+  const isClient = sale.kind === "client";
+  const nameHtml = isClient ? `<a class="client-link" href="${clientHref(sale.id)}">${escapeHtml(sale.name)}</a>` : `<strong>${escapeHtml(sale.name)}</strong>`;
+  const kindPill = isClient ? `<span class="type-pill type-${escapeHtml(sale.category)}">${escapeHtml(sale.category)}</span>`
+    : '<span class="kind-pill kind-walkin">Walk-in</span>';
+  const statusCell = isClient
+    ? `<span class="status-pill ${sale.status === "Prospect" ? "status-prospect" : sale.status === "Inactive" ? "status-inactive" : "status-in-stock"}">${escapeHtml(sale.status)}</span>`
+    : statusPill(sale);
+  const action = isClient
+    ? `<a class="row-action" href="${clientHref(sale.id)}" title="Open client">Open</a>`
+    : `<button class="row-action edit-action" type="button" data-edit-person="${escapeHtml(sale.id)}" aria-label="Edit ${escapeHtml(sale.name)}" title="Edit walk-in"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>`;
+  return `<tr>
+    <td><div class="material-cell"><span class="material-swatch client-swatch">${escapeHtml(sale.name.slice(0, 1).toUpperCase())}</span><span class="material-copy">${nameHtml}<span>${kindPill}${sale.receiptNo ? ` <span class="receipt-no">Receipt #${escapeHtml(sale.receiptNo)}</span>` : ""}</span></span></div></td>
+    <td class="sale-desc">${escapeHtml(sale.description || "—")}${sale.payment ? ` <span class="pay-pill pay-${sale.payment.toLowerCase()}">${escapeHtml(sale.payment)}</span>` : ""}</td>
+    <td class="num">${peso.format(sale.amount)}</td>
+    <td class="num">${peso.format(sale.collected)}</td>
+    <td class="num">${sale.balance > 0 ? `<b class="owed">${peso.format(sale.balance)}</b>` : `<span class="settled">${paidState}</span>`}</td>
+    <td>${statusCell}</td>
+    <td><div class="row-actions">${action}</div></td>
+  </tr>`;
+}
+
+function renderSalesPage() {
+  if (currentPage !== "sales") return;
+  const all = salesEntries();
+  $("#sales-stats").innerHTML = salesStatsHtml(all);
+  const query = $("#sales-search").value.trim().toLocaleLowerCase();
+  const payment = $("#sales-payment").value;
+  const base = all.filter((sale) => (payment === "all" || (payment === "balance" ? sale.balance > 0 : sale.amount > 0 && sale.balance === 0)) &&
+    (!query || [sale.name, sale.category, sale.description, sale.receiptNo, sale.status].join(" ").toLocaleLowerCase().includes(query)));
+  const tabs = [{ id: "all", label: "All sales" }, ...SALE_KINDS.map((kind) => ({ id: kind.id, label: kind.short === "Client" ? "Clients" : kind.short }))];
+  if (!tabs.some((tab) => tab.id === activeSalesTab)) activeSalesTab = "all";
+  $("#sales-tabs").innerHTML = tabs.map((tab) => {
+    const count = tab.id === "all" ? base.length : base.filter((sale) => sale.kind === tab.id).length;
+    return `<button class="filter-tab${tab.id === activeSalesTab ? " active" : ""}" aria-pressed="${tab.id === activeSalesTab}" type="button" data-sales-tab="${tab.id}">${tab.label} <span>${numberFormat.format(count)}</span></button>`;
+  }).join("");
+  const shown = base.filter((sale) => activeSalesTab === "all" || sale.kind === activeSalesTab);
+  // Separate sections: walk-ins (newest first), then clients (A–Z), each with its own subtotal.
+  const groups = SALE_KINDS.map((kind) => ({ kind, rows: shown.filter((sale) => sale.kind === kind.id)
+    .sort((x, y) => kind.id === "walkin" ? y.at - x.at : x.name.localeCompare(y.name)) })).filter((group) => group.rows.length);
+  lastShown.sales = groups.flatMap((group) => group.rows);
+  $("#sales-body").innerHTML = groups.map(({ kind, rows }) => {
+    const sum = salesSum(rows);
+    return `<tr class="sales-group-row kind-row-${kind.id}"><th scope="rowgroup" colspan="2"><i class="kind-dot kind-${kind.id}"></i>${escapeHtml(kind.label)} <small>${plural(rows.length, "sale")}</small></th>
+      <td class="num">${peso.format(sum.amount)}</td><td class="num">${peso.format(sum.collected)}</td>
+      <td class="num">${sum.balance > 0 ? `<b class="owed">${peso.format(sum.balance)}</b>` : '<span class="settled">Fully paid</span>'}</td><td colspan="2"></td></tr>` +
+      rows.map(saleRow).join("");
+  }).join("");
+  $("#sales-empty").hidden = shown.length > 0 || mode === "connecting";
+  $("#sales-empty-title").textContent = all.length ? "No sales match these filters" : "No sales yet";
+  $("#sales-empty-text").textContent = all.length ? "Try another tab, payment filter or search."
+    : "Sales show up here once a walk-in customer has an amount, or a client has a project amount.";
+  $("#sales-count").textContent = shown.length === all.length ? plural(all.length, "sale") : `${plural(shown.length, "sale")} of ${numberFormat.format(all.length)}`;
+  const sum = salesSum(shown);
+  $("#sales-totals").innerHTML = shown.length ? `sales <strong>${escapeHtml(peso.format(sum.amount))}</strong> · collected <strong>${escapeHtml(peso.format(sum.collected))}</strong> · balance <strong>${escapeHtml(peso.format(sum.balance))}</strong>` : "";
+}
+
 function renderClientPage() {
   if (currentPage !== "client") return;
   updateClientHeading();
@@ -1309,6 +1446,7 @@ function render() {
   renderDashboard();
   renderClientPage();
   renderPeoplePage();
+  renderSalesPage();
   updatePersonButtons();
 }
 
@@ -1794,6 +1932,26 @@ function clientsReport(clients, filterNote) {
   };
 }
 
+function salesReport(sales, filterNote = "") {
+  const sum = salesSum(sales);
+  const of = (kind) => salesSum(sales.filter((sale) => sale.kind === kind));
+  return {
+    name: "Sales", title: "Sales — walk-in customers & client projects", filterNote,
+    figures: [["Total sales", sum.amount, XL.peso], ["Collected", sum.collected, XL.peso], ["Balance", sum.balance, XL.peso],
+      ["Walk-in sales", of("walkin").amount, XL.peso], ["Client sales", of("client").amount, XL.peso]],
+    columns: [
+      { header: "Sale type", width: 12, align: "center" }, { header: "Customer / client", width: 28, bold: true, wrap: true },
+      { header: "Category", width: 13 }, { header: "Description", width: 34, wrap: true },
+      { header: "Amount", width: 14, format: XL.peso }, { header: "Collected", width: 14, format: XL.peso },
+      { header: "Balance", width: 14, format: XL.peso, flag: (value) => value > 0 },
+      { header: "Status", width: 13, align: "center" }, { header: "Payment", width: 10, align: "center" }, { header: "Receipt no.", width: 14 }
+    ],
+    rows: sales.map((sale) => [sale.kind === "client" ? "Client" : "Walk-in", sale.name, sale.category, sale.description,
+      sale.amount, sale.collected, sale.balance, sale.status, sale.payment, sale.receiptNo]),
+    totals: ["Total", "", "", "", sum.amount, sum.collected, sum.balance, "", "", ""]
+  };
+}
+
 function peopleReport(people, { client = null, filterNote = "", walkIn = false } = {}) {
   const withClient = !client && !walkIn;
   const due = people.reduce((sum, person) => sum + person.amountDue, 0);
@@ -1848,6 +2006,8 @@ function filterNoteFor(page) {
   if (page === "people") parts.push(activePeopleTab !== "all" ? PEOPLE_TABS.find((tab) => tab.id === activePeopleTab)?.label : "",
     pick("#all-people-course"), pick("#all-people-payment"), pick("#all-people-status"), search("#all-people-search"));
   if (page === "client") parts.push(activeCourse !== "all" ? activeCourse : "", pick("#people-payment-filter"), pick("#people-status-filter"), search("#people-search"));
+  if (page === "sales") parts.push(activeSalesTab !== "all" ? (SALE_KINDS.find((kind) => kind.id === activeSalesTab)?.label || "") : "",
+    pick("#sales-payment"), search("#sales-search"));
   if (page === "activity") parts.push(activeActivityFilter !== "all" ? ACTIVITY_FILTERS.find((item) => item.id === activeActivityFilter)?.label : "");
   const used = parts.filter(Boolean);
   return used.length ? `Filtered: ${used.join(", ")}` : "";
@@ -1876,6 +2036,10 @@ async function exportExcel() {
     reports = [peopleReport(people, { walkIn: true, filterNote: note })];
     filename = "hugger-walk-ins";
     message = `Exported ${plural(people.length, "walk-in customer")}.`;
+  } else if (currentPage === "sales") {
+    reports = [salesReport(lastShown.sales, note)];
+    filename = "hugger-sales";
+    message = `Exported ${plural(lastShown.sales.length, "sale")}.`;
   } else if (currentPage === "client") {
     const client = currentClient();
     if (!client) return showToast("This client could not be found.");
@@ -1888,9 +2052,9 @@ async function exportExcel() {
     message = `Exported ${plural(lastShown.activity.length, "activity entry", "activity entries")}.`;
   } else {
     reports = [materialsReport([...state.items].sort(byName)), clientsReport([...state.clients].sort(byName)),
-      peopleReport(sortPeople(state.people)), activityReport(state.activity)];
+      peopleReport(sortPeople(state.people)), salesReport(salesEntries()), activityReport(state.activity)];
     filename = "hugger-all";
-    message = "Exported everything: Materials, Clients, People and Activity sheets.";
+    message = "Exported everything: Materials, Clients, People, Sales and Activity sheets.";
   }
   try {
     const workbook = new ExcelJS.Workbook();
@@ -1967,7 +2131,7 @@ elements.personForm.addEventListener("change", updatePaymentFields);
 $("#person-delete").addEventListener("click", handlePersonDelete);
 document.querySelectorAll("[data-open-person]").forEach((button) => button.addEventListener("click", () => openPersonDialog()));
 $("#edit-current-client").addEventListener("click", () => { const client = currentClient(); if (client) openClientDialog(client); });
-for (const body of [$("#people-body"), $("#all-people-body")]) {
+for (const body of [$("#people-body"), $("#all-people-body"), $("#sales-body")]) {
   body.addEventListener("click", (event) => {
     const button = event.target.closest("[data-edit-person]");
     const person = button && state.people.find((entry) => entry.id === button.dataset.editPerson);
@@ -1982,6 +2146,14 @@ $("#all-people-tabs").addEventListener("click", (event) => {
   renderPeoplePage();
 });
 $("#all-people-search").addEventListener("input", renderPeoplePage);
+$("#sales-tabs").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-sales-tab]");
+  if (!button) return;
+  activeSalesTab = button.dataset.salesTab;
+  renderSalesPage();
+});
+$("#sales-search").addEventListener("input", renderSalesPage);
+$("#sales-payment").addEventListener("change", renderSalesPage);
 for (const id of ["#all-people-course", "#all-people-payment", "#all-people-status"]) $(id).addEventListener("change", renderPeoplePage);
 $("#people-status-filter").addEventListener("change", renderClientPage);
 $("#course-tabs").addEventListener("click", (event) => {
@@ -2009,7 +2181,7 @@ if (elements.loginDialog) {
   });
 }
 // Search pill in the header: types into the current page's own search box.
-const PAGE_SEARCH = { inventory: "#search-input", clients: "#client-search", client: "#people-search", people: "#all-people-search" };
+const PAGE_SEARCH = { inventory: "#search-input", clients: "#client-search", client: "#people-search", people: "#all-people-search", sales: "#sales-search" };
 function syncGlobalSearch(page) {
   const input = $("#global-search");
   if (!input) return;

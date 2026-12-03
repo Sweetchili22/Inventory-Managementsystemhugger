@@ -84,6 +84,9 @@
               <span class="sr-only">Search</span>
               <input id="global-search" type="search" placeholder="Search here..." autocomplete="off">
             </label>
+            <button class="icon-button ai-top-button" id="ai-open" type="button" hidden aria-expanded="false" aria-controls="ai-panel" aria-label="Ask Hugger AI" title="Ask Hugger AI">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.6L18.5 9.4l-4.7 1.8L12 16l-1.8-4.8L5.5 9.4l4.7-1.8z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>
+            </button>
             <a class="icon-button notification-button" href="#inventory" aria-label="Low stock alerts" title="Low stock alerts">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg><i id="notification-dot"></i>
             </a>
@@ -793,10 +796,6 @@
     <datalist id="wp-categories"></datalist>
     <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
 
-    <button class="ai-fab" id="ai-open" type="button" hidden aria-expanded="false" aria-controls="ai-panel" title="Ask Hugger AI how to do something">
-      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.6L18.5 9.4l-4.7 1.8L12 16l-1.8-4.8L5.5 9.4l4.7-1.8z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>
-      <span>Ask AI</span>
-    </button>
     <section class="ai-panel" id="ai-panel" hidden aria-label="Hugger AI guide">
       <header class="ai-head">
         <div><strong>Hugger AI</strong><small>Asks about using the system · English or Filipino</small></div>

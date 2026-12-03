@@ -2,7 +2,7 @@
 // Run: npm run build
 import { cp, mkdir, rm } from "node:fs/promises";
 
-const files = ["index.html", "app.html", "app.js", "website.js", "styles.css", "logo.jpg", "supabase-config.js"];
+const files = ["index.html", "app.html", "app.js", "excel-report.js", "website.js", "styles.css", "logo.jpg", "supabase-config.js"];
 await rm("dist", { recursive: true, force: true });
 await mkdir("dist");
 for (const file of files) await cp(file, `dist/${file}`);

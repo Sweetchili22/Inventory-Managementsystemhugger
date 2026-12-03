@@ -1,14 +1,8 @@
 "use strict";
 {
 const STORAGE_KEY = "hugger-tailoring-inventory-v1";
-// Your business details, printed at the top of every Excel report. Fill in address/phone/email if you like.
-const BUSINESS = {
-  name: "Hugger Tailoring '76",
-  tagline: "Uniforms & custom tailoring · Est. 1976",
-  address: "",
-  phone: "",
-  email: ""
-};
+// Excel report layout and business details (letterhead) live in excel-report.js.
+const { BUSINESS, XL, addReportSheet, describeWorkbook, brandImages } = window.HuggerExcel;
 const LOCALE = "en-PH"; // Philippine formatting: ₱, dates, times
 const currency = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "PHP", maximumFractionDigits: 2 });
 const numberFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
@@ -1698,11 +1692,6 @@ async function saveFile(filename, blob) {
 }
 
 // ---- Excel export: branded reports (ExcelJS). Each page exports its own data, as filtered on screen ----
-const XL = {
-  ink: "FF111111", accent: "FF141414", muted: "FF6B6B66", line: "FFD9D8D2", zebra: "FFF7F6F2", paper: "FFFFFFFF",
-  font: "Arial",
-  peso: '"₱"#,##0.00', int: "#,##0", num: "General", date: "dd mmm yyyy, h:mm AM/PM"
-};
 const byName = (a, b) => a.name.localeCompare(b.name);
 const clientNameOf = (id) => state.clients.find((client) => client.id === id)?.name || "";
 const fileSlug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "client";
@@ -1735,158 +1724,6 @@ async function logoBase64() {
     }
   }
   return logoCache;
-}
-
-// Writes one branded sheet: letterhead, optional client block, key figures, table, totals.
-function addReportSheet(workbook, logoId, spec) {
-  const { name, title, filterNote, client, figures = [], columns, rows, totals } = spec;
-  const width = columns.length;
-  const sheet = workbook.addWorksheet(name, {
-    pageSetup: { paperSize: 9, orientation: width > 7 ? "landscape" : "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0,
-      margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 } },
-    headerFooter: { oddFooter: `&L&8${BUSINESS.name} · ${title}&R&8Page &P of &N` },
-    properties: { defaultRowHeight: 18 }
-  });
-  sheet.columns = columns.map((column) => ({ width: column.width }));
-  const style = (cell, font = {}, extra = {}) => {
-    cell.font = { name: XL.font, size: 10, color: { argb: XL.ink }, ...font };
-    Object.assign(cell, extra);
-  };
-  const full = (row) => sheet.mergeCells(row, 2, row, width);
-  let r = 1;
-
-  // Letterhead: logo, business name, report title, date
-  for (let i = 1; i <= 4; i += 1) sheet.getRow(i).height = 19;
-  if (logoId !== null) sheet.addImage(logoId, { tl: { col: 0.08, row: 0.12 }, ext: { width: 92, height: 92 }, editAs: "oneCell" });
-  const textCol = logoId !== null ? 2 : 1;
-  const line = (row, value, font) => {
-    if (textCol === 2) full(row); else sheet.mergeCells(row, 1, row, width);
-    const cell = sheet.getCell(row, textCol);
-    cell.value = value;
-    style(cell, font, { alignment: { vertical: "middle", indent: textCol === 2 ? 1 : 0 } });
-  };
-  line(1, BUSINESS.name.toUpperCase(), { size: 18, bold: true });
-  line(2, [BUSINESS.tagline, BUSINESS.address, BUSINESS.phone, BUSINESS.email].filter(Boolean).join("  ·  "), { size: 9, color: { argb: XL.muted } });
-  line(3, title.toUpperCase(), { size: 12, bold: true, color: { argb: XL.accent } });
-  line(4, `Generated ${new Date().toLocaleString(LOCALE, { dateStyle: "medium", timeStyle: "short" })}${filterNote ? `  ·  ${filterNote}` : ""}`, { size: 9, color: { argb: XL.muted } });
-  for (let c = 1; c <= width; c += 1) sheet.getCell(4, c).border = { bottom: { style: "medium", color: { argb: XL.ink } } };
-  r = 6;
-
-  // A labelled info box (client details, summary): grey label column, value spread across the rest.
-  const infoBox = (heading, entries, emphasizeFirst = false) => {
-    const head = sheet.getCell(r, 1);
-    head.value = heading;
-    style(head, { size: 9, bold: true, color: { argb: XL.accent } });
-    r += 1;
-    entries.forEach(([label, value, format], index) => {
-      const labelCell = sheet.getCell(r, 1);
-      labelCell.value = label;
-      style(labelCell, { size: 9, bold: true, color: { argb: XL.muted } }, {
-        alignment: { vertical: "top", indent: 1 },
-        fill: { type: "pattern", pattern: "solid", fgColor: { argb: XL.zebra } }
-      });
-      full(r);
-      const valueCell = sheet.getCell(r, 2);
-      valueCell.value = value;
-      const big = emphasizeFirst && index === 0;
-      style(valueCell, { size: big ? 12 : 10, bold: big || Boolean(format) }, {
-        numFmt: format || "General", alignment: { vertical: "top", horizontal: "left", wrapText: true, indent: 1 }
-      });
-      const border = { style: "thin", color: { argb: XL.line } };
-      for (let c = 1; c <= width; c += 1) {
-        sheet.getCell(r, c).border = { top: index === 0 ? border : undefined, bottom: border, left: c === 1 ? border : undefined, right: c === width ? border : undefined };
-      }
-      const valueWidth = columns.slice(1).reduce((sum, column) => sum + column.width, 0);
-      sheet.getRow(r).height = Math.max(18, Math.ceil(String(value).length / Math.max(20, valueWidth * 0.9)) * 15 + 4);
-      r += 1;
-    });
-    r += 1;
-  };
-
-  // Client's business details
-  if (client) {
-    const details = [
-      ["Client", client.name],
-      ["Type · status", `${safeType(client.type)} · ${client.status}`],
-      ["Contact person", client.contact],
-      ["Phone", client.phone],
-      ["Email", client.email],
-      ["Address", client.address],
-      ["Quantity to make", client.quantity ? `${numberFormat.format(client.quantity)} pcs` : ""],
-      ["What we make", client.notes]
-    ].filter(([, value]) => value);
-    infoBox("CLIENT DETAILS", details, true);
-  }
-
-  // Key figures, in the same box style (wide value cells, so amounts never show as #####)
-  if (figures.length) infoBox("SUMMARY", figures);
-
-  // Table header
-  const headerRow = r;
-  columns.forEach((column, index) => {
-    const cell = sheet.getCell(r, index + 1);
-    cell.value = column.header;
-    style(cell, { size: 9, bold: true, color: { argb: XL.paper } }, {
-      fill: { type: "pattern", pattern: "solid", fgColor: { argb: XL.ink } },
-      alignment: { vertical: "middle", horizontal: column.align || (column.format && column.format !== XL.date ? "right" : "left"), wrapText: true },
-      border: { right: { style: "thin", color: { argb: "FF3A3A38" } } }
-    });
-  });
-  sheet.getRow(r).height = 30;
-  r += 1;
-
-  // Table body
-  rows.forEach((values, rowIndex) => {
-    values.forEach((value, index) => {
-      const column = columns[index];
-      const cell = sheet.getCell(r, index + 1);
-      cell.value = value === "" ? null : value;
-      style(cell, column.bold ? { bold: true } : {}, {
-        numFmt: column.format || "General",
-        alignment: { vertical: "middle", horizontal: column.align || (column.format && column.format !== XL.date ? "right" : "left"), wrapText: Boolean(column.wrap) },
-        border: { bottom: { style: "thin", color: { argb: XL.line } } },
-        ...(rowIndex % 2 ? { fill: { type: "pattern", pattern: "solid", fgColor: { argb: XL.zebra } } } : {})
-      });
-      if (column.flag && column.flag(value)) cell.font = { ...cell.font, bold: true, color: { argb: XL.accent } };
-    });
-    // Excel won't grow rows for wrapped text on its own when a file is generated, so size them here.
-    const lines = Math.max(1, ...values.map((value, index) => columns[index].wrap && value ? Math.ceil(String(value).length / Math.max(6, columns[index].width - 2)) : 1));
-    sheet.getRow(r).height = Math.max(20, lines * 13 + 6);
-    r += 1;
-  });
-  if (!rows.length) {
-    sheet.mergeCells(r, 1, r, width);
-    const cell = sheet.getCell(r, 1);
-    cell.value = "Nothing to show for these filters.";
-    style(cell, { italic: true, color: { argb: XL.muted } });
-    r += 1;
-  }
-
-  // Totals
-  if (totals && rows.length) {
-    totals.forEach((value, index) => {
-      const cell = sheet.getCell(r, index + 1);
-      cell.value = value === "" ? null : value;
-      style(cell, { bold: true }, {
-        numFmt: columns[index].format || "General",
-        alignment: { horizontal: index === 0 ? "left" : columns[index].align || (columns[index].format && columns[index].format !== XL.date ? "right" : "left") },
-        border: { top: { style: "medium", color: { argb: XL.ink } }, bottom: { style: "double", color: { argb: XL.ink } } }
-      });
-    });
-    r += 1;
-  }
-
-  r += 1;
-  sheet.mergeCells(r, 1, r, width);
-  const note = sheet.getCell(r, 1);
-  note.value = `Prepared by ${BUSINESS.name}. Amounts in Philippine pesos (₱).`;
-  style(note, { size: 8, italic: true, color: { argb: XL.muted } });
-
-  // Keep the table header in view while scrolling, unless the top section is too tall to freeze comfortably.
-  sheet.views = [headerRow <= 12 ? { state: "frozen", ySplit: headerRow, showGridLines: false } : { showGridLines: false }];
-  if (rows.length) sheet.autoFilter = { from: { row: headerRow, column: 1 }, to: { row: headerRow + rows.length, column: width } };
-  sheet.pageSetup.printTitlesRow = `${headerRow}:${headerRow}`;
-  return sheet;
 }
 
 // ---- What each kind of report contains ----
@@ -1978,8 +1815,19 @@ function peopleReport(people, { client = null, filterNote = "", walkIn = false }
   totals[at("Amount due")] = money2(due);
   totals[at("Amount paid")] = money2(paid);
   totals[at("Balance")] = money2(balance);
+  const details = client ? [
+    ["Client", client.name],
+    ["Type · status", `${safeType(client.type)} · ${client.status}`],
+    ["Contact person", client.contact],
+    ["Phone", client.phone],
+    ["Email", client.email],
+    ["Address", client.address],
+    ["Pieces to make", client.quantity ? `${numberFormat.format(client.quantity)} pcs` : ""],
+    ["Project amount", client.projectAmount ? `${peso.format(client.projectAmount)}  (collected ${peso.format(client.amountCollected || 0)}, remaining ${peso.format(projectRemaining(client))})` : ""],
+    ["What we make", client.notes]
+  ].filter(([, value]) => value) : null;
   return {
-    name: walkIn ? "Walk-ins" : "People", title: walkIn ? "Walk-in customers" : client ? `People & orders — ${client.name}` : "People & orders", client, filterNote,
+    name: walkIn ? "Walk-ins" : "People", title: walkIn ? "Walk-in customers" : client ? `People & orders — ${client.name}` : "People & orders", details, filterNote,
     figures: [["People", people.length, XL.int], ["Pieces", pieces, XL.int], ["Collected", money2(paid), XL.peso], ["Balance", money2(balance), XL.peso],
       ["GCash / Cash", `${people.filter((p) => p.payment === "GCash").length} / ${people.filter((p) => p.payment === "Cash").length}`]],
     columns, rows, totals
@@ -1991,7 +1839,8 @@ function activityReport(entries, filterNote) {
     name: "Activity", title: "Stock activity", filterNote,
     figures: [["Entries", entries.length, XL.int]],
     columns: [{ header: "Date", width: 22, format: XL.date }, { header: "Activity", width: 70, wrap: true }, { header: "Type", width: 12 }],
-    rows: entries.map((entry) => [new Date(entry.at), entry.text, entry.type]),
+    rows: entries.map((entry) => [new Date(entry.at), entry.text,
+      { in: "Received", out: "Used", add: "Added", edit: "Edited", client: "Client", remove: "Removed" }[entry.type] || entry.type]),
     totals: null
   };
 }
@@ -2058,12 +1907,10 @@ async function exportExcel() {
   }
   try {
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = BUSINESS.name;
-    workbook.company = BUSINESS.name;
-    workbook.created = new Date();
+    describeWorkbook(workbook, reports.map((report) => report.title).join(", "));
     const logo = await logoBase64();
-    const logoId = logo ? workbook.addImage({ base64: logo, extension: "jpeg" }) : null;
-    for (const report of reports) addReportSheet(workbook, logoId, report);
+    const images = await brandImages(workbook, logo);
+    for (const report of reports) addReportSheet(workbook, images, report);
     const bytes = await workbook.xlsx.writeBuffer();
     const blob = new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     const saved = await saveFile(`${filename}-${todayStamp()}.xlsx`, blob);

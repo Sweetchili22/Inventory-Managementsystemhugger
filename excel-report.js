@@ -10,15 +10,7 @@ window.HuggerExcel = (() => {
     tagline: "Uniforms & Custom Tailoring  ·  Est. 1976",
     address: "Roxas Avenue, Poblacion, Kalibo, Aklan",
     phone: "0930 265 2682",
-    email: "hello@hugger76.com",
-    // How clients can pay, printed on invoices. Fill in your real details; blank lines are left out.
-    payment: {
-      gcashNumber: "",        // e.g. "0930 265 2682"
-      gcashName: "",          // name on the GCash account
-      bankName: "",           // e.g. "BDO"
-      bankAccountName: "",
-      bankAccountNumber: ""
-    }
+    email: "hello@hugger76.com"
   };
   const LOCALE = "en-PH";
 
@@ -386,7 +378,7 @@ window.HuggerExcel = (() => {
   }
 
   // ---- Invoice sheet: one client, what they owe, and how to pay ----
-  // invoice = { number, date, dueDate, terms, client: {name, contact, address, phone, email},
+  // invoice = { number, date, client: {name, contact, address, phone, email},
   //             items: [{ description, detail, qty, unit, price }]   (project lines; may be empty),
   //             people: [{ name, detail, due, paid }]                    (each person's order and payments),
   //             clientPaid, notes }
@@ -459,8 +451,6 @@ window.HuggerExcel = (() => {
     const detailRows = [
       ["Invoice no.", invoice.number],
       ["Invoice date", dateText(invoice.date)],
-      ["Due date", dateText(invoice.dueDate)],
-      ["Terms", invoice.terms],
       ["Amount due", due, XL.peso]
     ];
     const blockRows = Math.max(billTo.length, detailRows.length);
@@ -593,21 +583,6 @@ window.HuggerExcel = (() => {
     words.font = font({ size: 9.5, italic: true, bold: true, color: { argb: XL.ink } });
     words.alignment = { wrapText: true, vertical: "top" };
 
-    // How to pay
-    r += 1;
-    put(r, 1, W, "HOW TO PAY", { size: 8.5, bold: true, color: { argb: XL.ink } });
-    for (let c = 1; c <= W; c += 1) sheet.getCell(r, c).border = { bottom: thin(XL.ink) };
-    r += 1;
-    const pay = BUSINESS.payment || {};
-    const ways = [
-      `Cash: at our shop, ${BUSINESS.address} (Mon–Sat, 9:00 AM – 6:00 PM).`,
-      pay.gcashNumber ? `GCash: ${pay.gcashNumber}${pay.gcashName ? ` (${pay.gcashName})` : ""}` : "",
-      pay.bankName && pay.bankAccountNumber ? `Bank transfer: ${pay.bankName}, ${pay.bankAccountName ? `${pay.bankAccountName}, ` : ""}account no. ${pay.bankAccountNumber}` : "",
-      !pay.gcashNumber && !(pay.bankName && pay.bankAccountNumber) ? `GCash or bank transfer: call or text ${BUSINESS.phone} for our account details.` : "",
-      `Please write invoice no. ${invoice.number} as the reference and send us a photo of your receipt.`
-    ].filter(Boolean);
-    ways.forEach((text) => { put(r, 1, W, `•  ${text}`, { size: 9 }, { wrapText: true, indent: 1 }); sheet.getRow(r).height = 17; r += 1; });
-
     if (invoice.notes) {
       r += 1;
       put(r, 1, W, "NOTES", { size: 8.5, bold: true, color: { argb: XL.ink } });
@@ -635,6 +610,95 @@ window.HuggerExcel = (() => {
     return { sheet, due };
   }
 
+  // ---- Name list for a client: letterhead, client name, group (count), No. | Name, Total ----
+  function addNameListSheet(workbook, images, { sheetName, title, group, names }) {
+    const { letterheadId = null, logoId = null } = images || {};
+    const NAVY = "FF1F3A5F", BAND = "FFF3F6FA", GRID = "FFD1D5DB", INK = "FF1F2937";
+    const sheet = workbook.addWorksheet(sheetName, {
+      properties: { tabColor: { argb: XL.ink }, defaultRowHeight: 18 },
+      views: [{ state: "frozen", ySplit: 8, showGridLines: false }],
+      pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
+        margins: { left: 0.6, right: 0.6, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 } },
+      headerFooter: { oddFooter: "&C&9Page &P of &N" }
+    });
+    sheet.columns = [{ width: 8 }, { width: 60 }];
+    const font = (extra = {}) => ({ name: XL.font, size: 10, color: { argb: INK }, ...extra });
+    const fill = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
+    const grid = { style: "thin", color: { argb: GRID } };
+
+    // Letterhead
+    sheet.getRow(1).height = 6;
+    for (const c of [1, 2]) sheet.getCell(1, c).fill = fill(XL.ink);
+    [8, 26, 15, 15].forEach((h, i) => { sheet.getRow(2 + i).height = h; });
+    sheet.getRow(6).height = 8;
+    if (letterheadId !== null) {
+      const tablePx = 8 * 7 + 5 + 60 * 7 + 5;
+      const k = Math.min(1, (tablePx - 8) / LETTERHEAD.width);
+      sheet.addImage(letterheadId, { tl: { col: 0.04, row: 2.1 }, ext: { width: LETTERHEAD.width * k, height: LETTERHEAD.height * k }, editAs: "oneCell" });
+    } else {
+      if (logoId !== null) sheet.addImage(logoId, { tl: { col: 0.05, row: 2.1 }, ext: { width: 50, height: 50 }, editAs: "oneCell" });
+      [[3, BUSINESS.name.toUpperCase(), { size: 16, bold: true, color: { argb: XL.ink } }],
+       [4, BUSINESS.tagline, { size: 9, color: { argb: "FF4B5563" } }],
+       [5, [BUSINESS.address, BUSINESS.phone, BUSINESS.email].filter(Boolean).join("  |  "), { size: 8.5, color: { argb: "FF6B7280" } }]]
+        .forEach(([r, text, f]) => { const cell = sheet.getCell(r, 2); cell.value = text; cell.font = font(f); cell.alignment = { vertical: "middle", indent: 1 }; });
+    }
+    for (const c of [1, 2]) sheet.getCell(6, c).border = { bottom: { style: "medium", color: { argb: XL.ink } } };
+
+    // Client name and group heading
+    sheet.mergeCells(7, 1, 7, 2);
+    sheet.getRow(7).height = 30;
+    const titleCell = sheet.getCell(7, 1);
+    titleCell.value = title.toUpperCase();
+    titleCell.font = font({ size: 14, bold: true });
+    titleCell.alignment = { vertical: "bottom" };
+    // Group heading sits in row 8, above the table header (row 9)
+    sheet.mergeCells(8, 1, 8, 2);
+    sheet.getRow(8).height = 20;
+    const groupCell = sheet.getCell(8, 1);
+    groupCell.value = `${group.toUpperCase()} (${names.length})`;
+    groupCell.font = font({ size: 11, bold: true, color: { argb: "FF4B5563" } });
+    groupCell.alignment = { vertical: "bottom" };
+
+    // Table
+    const H = 9;
+    [["No.", "center"], ["Name", "left"]].forEach(([text, horizontal], i) => {
+      const cell = sheet.getCell(H, i + 1);
+      cell.value = text;
+      cell.font = font({ bold: true, color: { argb: XL.white } });
+      cell.fill = fill(NAVY);
+      cell.alignment = { vertical: "middle", horizontal };
+      cell.border = { top: grid, bottom: grid, left: grid, right: grid };
+    });
+    sheet.getRow(H).height = 22;
+    names.forEach((name, index) => {
+      const r = H + 1 + index;
+      const cells = [[index + 1, "center"], [name, "left"]];
+      cells.forEach(([value, horizontal], i) => {
+        const cell = sheet.getCell(r, i + 1);
+        cell.value = value;
+        cell.font = font();
+        cell.alignment = { vertical: "middle", horizontal };
+        cell.border = { top: grid, bottom: grid, left: grid, right: grid };
+        if (index % 2) cell.fill = fill(BAND);
+      });
+    });
+    const last = H + names.length;
+    const T = last + 1;
+    const totalLabel = sheet.getCell(T, 1);
+    totalLabel.value = "Total";
+    totalLabel.font = font({ bold: true });
+    const totalValue = sheet.getCell(T, 2);
+    totalValue.value = names.length ? { formula: `COUNTA(B${H + 1}:B${last})`, result: names.length } : 0;
+    totalValue.font = font({ bold: true });
+    totalValue.alignment = { horizontal: "left" };
+    for (const c of [1, 2]) sheet.getCell(T, c).border = { top: { style: "medium", color: { argb: INK } } };
+
+    sheet.views = [{ state: "frozen", ySplit: H, showGridLines: false }];
+    sheet.pageSetup.printTitlesRow = `${H}:${H}`;
+    sheet.pageSetup.printArea = `A1:B${T}`;
+    return sheet;
+  }
+
   // Workbook-level details shown in File → Info.
   function describeWorkbook(workbook, subject) {
     workbook.creator = BUSINESS.name;
@@ -647,5 +711,5 @@ window.HuggerExcel = (() => {
     workbook.calcProperties = { ...(workbook.calcProperties || {}), fullCalcOnLoad: true }; // Excel recalculates every total on open
   }
 
-  return { BUSINESS, XL, addReportSheet, addInvoiceSheet, amountInWords, describeWorkbook, brandImages };
+  return { BUSINESS, XL, addReportSheet, addInvoiceSheet, addNameListSheet, amountInWords, describeWorkbook, brandImages };
 })();

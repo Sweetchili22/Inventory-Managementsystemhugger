@@ -2,7 +2,7 @@
 {
 const STORAGE_KEY = "hugger-tailoring-inventory-v1";
 // Excel report layout and business details (letterhead) live in excel-report.js.
-const { BUSINESS, XL, addReportSheet, addInvoiceSheet, describeWorkbook, brandImages } = window.HuggerExcel;
+const { BUSINESS, XL, addReportSheet, addInvoiceSheet, addNameListSheet, describeWorkbook, brandImages } = window.HuggerExcel;
 const LOCALE = "en-PH"; // Philippine formatting: ₱, dates, times
 const currency = new Intl.NumberFormat(LOCALE, { style: "currency", currency: "PHP", maximumFractionDigits: 2 });
 const numberFormat = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
@@ -34,11 +34,7 @@ const starterClients = [
 
 const $ = (selector) => document.querySelector(selector);
 const elements = {
-  itemDialog: $("#item-dialog"), itemForm: $("#item-form"),
-  adjustDialog: $("#adjust-dialog"), adjustForm: $("#adjust-form"),
   clientDialog: $("#client-dialog"), clientForm: $("#client-form"),
-  inventoryBody: $("#inventory-body"), emptyState: $("#empty-state"),
-  search: $("#search-input"), categoryFilter: $("#category-filter"),
   clientsBody: $("#clients-body"), clientsEmpty: $("#clients-empty"),
   clientSearch: $("#client-search"), clientStatusFilter: $("#client-status-filter"), clientTabs: $("#client-tabs"),
   activityList: $("#activity-list"), toastRegion: $("#toast-region"), syncNote: $("#sync-note"),
@@ -156,10 +152,8 @@ function loadLocalState() {
 }
 
 let state = mode === "local" ? loadLocalState() : { items: [], clients: [], people: [], activity: [] };
-let activeFilter = "all";
 const lastShown = { inventory: [], clients: [], people: [], client: [], activity: [], sales: [], analysis: [] };
 let activeClientType = "all";
-let movementDirection = "in";
 
 function saveLocalState() {
   try {
@@ -290,7 +284,7 @@ async function refreshTable(table) {
 
 async function refreshAll() {
   try {
-    await Promise.all(["items", "clients", "activity"].map(refreshTable));
+    await Promise.all(["clients", "activity"].map(refreshTable));
     // People is newer: if its table isn't set up yet, keep the rest of the app working.
     await refreshTable("people").catch((error) => {
       console.warn("People table not available yet.", error);
@@ -330,9 +324,8 @@ function hideSplash() {
   let justUnlocked = false;
   try { justUnlocked = sessionStorage.getItem("hugger-just-unlocked") === "1"; sessionStorage.removeItem("hugger-just-unlocked"); } catch {}
   if (!justUnlocked) return;
-  const low = state.items.filter(isLowStock).length;
   const owed = state.people.reduce((sum, person) => sum + balanceOf(person), 0);
-  const notes = [low ? `${plural(low, "material")} running low` : "", owed ? `${peso.format(owed)} still to collect` : ""].filter(Boolean);
+  const notes = [owed ? `${peso.format(owed)} still to collect` : ""].filter(Boolean);
   window.setTimeout(() => showToast(`Welcome back to Hugger Tailoring ’76.${notes.length ? ` ${notes.join(" · ")}.` : ""}`), 500);
 }
 window.setTimeout(hideSplash, 9000); // never leave the loading screen up if the network is slow
@@ -350,7 +343,7 @@ async function onSignedIn() {
   await refreshAll();
   hideSplash();
   const channel = sb.channel("hugger-changes");
-  for (const table of ["items", "clients", "activity", "people"]) {
+  for (const table of ["clients", "activity", "people"]) {
     channel.on("postgres_changes", { event: "*", schema: "public", table }, () => scheduleRefresh(table));
   }
   channel.subscribe();
@@ -479,20 +472,9 @@ function escapeHtml(value) {
   })[character]);
 }
 
-const isLowStock = (item) => item.quantity <= item.minimum;
 const safeType = (type) => CLIENT_TYPES.includes(type) ? type : "Other";
 
-function updateCategories() {
-  const selected = elements.categoryFilter.value;
-  const categories = [...new Set(state.items.map((item) => item.category))].sort((a, b) => a.localeCompare(b));
-  elements.categoryFilter.innerHTML = '<option value="all">All categories</option>' +
-    categories.map((category) => `<option value="${escapeHtml(category)}">${escapeHtml(category)}</option>`).join("");
-  elements.categoryFilter.value = categories.includes(selected) ? selected : "all";
-}
-
 function updateStats() {
-  const lowCount = state.items.filter(isLowStock).length;
-  const value = state.items.reduce((total, item) => total + item.quantity * item.cost, 0);
   const active = state.clients.filter((client) => client.status === "Active");
   const count = (type) => active.filter((client) => safeType(client.type) === type).length;
   const hospitals = count("Hospital");
@@ -501,54 +483,13 @@ function updateStats() {
   const owed = state.people.reduce((sum, person) => sum + balanceOf(person), 0);
   $("#stat-collected").textContent = currency.format(collected);
   $("#stat-owed").textContent = currency.format(owed);
-  $("#stat-items").textContent = numberFormat.format(state.items.length);
-  $("#stat-value").textContent = currency.format(value);
-  $("#stat-low").textContent = numberFormat.format(lowCount);
   $("#stat-clients").textContent = numberFormat.format(active.length);
   $("#stat-clients-foot").textContent = active.length
     ? `${hospitals} ${hospitals === 1 ? "hospital" : "hospitals"} · ${schools} ${schools === 1 ? "school" : "schools"} · ${active.length - hospitals - schools} other`
     : "Hospitals, schools & more";
-  $("#nav-item-count").textContent = numberFormat.format(state.items.length);
   $("#nav-client-count").textContent = numberFormat.format(state.clients.length);
   $("#nav-people-count").textContent = numberFormat.format(walkIns().length);
   $("#nav-sales-count").textContent = numberFormat.format(salesEntries().length);
-  $("#all-count").textContent = numberFormat.format(state.items.length);
-  $("#low-count").textContent = numberFormat.format(lowCount);
-  $("#notification-dot").hidden = lowCount === 0;
-}
-
-function getVisibleItems() {
-  const query = elements.search.value.trim().toLocaleLowerCase();
-  const category = elements.categoryFilter.value;
-  return state.items.filter((item) => {
-    const searchable = [item.name, item.variant, item.category, item.location].join(" ").toLocaleLowerCase();
-    return (activeFilter !== "low" || isLowStock(item)) &&
-      (category === "all" || item.category === category) && (!query || searchable.includes(query));
-  }).sort((a, b) => a.name.localeCompare(b.name));
-}
-
-function renderInventory() {
-  const items = getVisibleItems();
-  lastShown.inventory = items;
-  elements.inventoryBody.innerHTML = items.map((item, index) => {
-    const low = isLowStock(item);
-    const max = Math.max(item.minimum * 2, item.quantity, 1);
-    const meterWidth = Math.min(100, item.quantity / max * 100);
-    const swatch = swatches[index % swatches.length];
-    return `<tr>
-      <td><div class="material-cell"><span class="material-swatch" style="background:${swatch}">${escapeHtml(item.name.slice(0, 1).toUpperCase())}</span><span class="material-copy"><strong>${escapeHtml(item.name)}</strong><span>${escapeHtml(item.variant || item.category)}</span></span></div></td>
-      <td><span class="category-pill">${escapeHtml(item.category)}</span></td>
-      <td class="location-cell">${escapeHtml(item.location || "—")}</td>
-      <td><span class="stock-value">${numberFormat.format(item.quantity)} <small>${escapeHtml(item.unit)}</small></span><div class="stock-meter${low ? " low" : ""}"><span style="width:${meterWidth}%"></span></div></td>
-      <td>${currency.format(item.cost)}</td>
-      <td><span class="status-pill ${low ? "status-low" : "status-in-stock"}">${low ? "Running low" : "In stock"}</span></td>
-      <td><div class="row-actions"><button class="row-action" type="button" data-adjust="${escapeHtml(item.id)}" aria-label="Adjust stock for ${escapeHtml(item.name)}" title="Receive or use stock"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M3.5 7.5 7 4l3.5 3.5M17 20V4M13.5 16.5 17 20l3.5-3.5"/></svg> Stock</button><button class="row-action edit-action" type="button" data-edit="${escapeHtml(item.id)}" aria-label="Edit ${escapeHtml(item.name)}" title="Edit material"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div></td>
-    </tr>`;
-  }).join("");
-  elements.emptyState.hidden = items.length > 0 || mode === "connecting";
-  $("#table-count").textContent = mode === "connecting" ? "Loading materials…" : items.length === state.items.length
-    ? `Showing ${numberFormat.format(items.length)} ${items.length === 1 ? "material" : "materials"}`
-    : `Showing ${numberFormat.format(items.length)} of ${numberFormat.format(state.items.length)} materials`;
 }
 
 function renderClientTabs() {
@@ -617,51 +558,15 @@ function renderActivity() {
   elements.activityList.innerHTML = entries.length ? entries.map((entry) => {
     const klass = entry.type === "out" ? "out" : entry.type === "add" || entry.type === "client" ? "add" : "";
     return `<div class="activity-entry"><span class="activity-icon ${klass}" aria-hidden="true">${icons[entry.type] || "↑"}</span><div class="activity-copy">${escapeHtml(entry.text)}</div><time class="activity-time" datetime="${new Date(entry.at).toISOString()}">${formatTime(entry.at)}</time></div>`;
-  }).join("") : '<div class="activity-empty">Your material and client updates will show up here.</div>';
-  renderMovementChart();
-  renderActivityLog();
+  }).join("") : '<div class="activity-empty">Your client and walk-in updates will show up here.</div>';
 }
 
-// ---- Stock activity page: the full log, grouped by day ----
-const ACTIVITY_FILTERS = [
-  { id: "all", label: "All", test: () => true },
-  { id: "in", label: "Received", test: (entry) => entry.type === "in" },
-  { id: "out", label: "Used", test: (entry) => entry.type === "out" },
-  { id: "materials", label: "Material changes", test: (entry) => entry.type === "add" || entry.type === "edit" },
-  { id: "client", label: "Clients", test: (entry) => entry.type === "client" }
-];
-let activeActivityFilter = "all";
-
-function renderActivityLog() {
-  const log = $("#activity-log");
-  if (!log) return;
-  const filter = ACTIVITY_FILTERS.find((item) => item.id === activeActivityFilter) || ACTIVITY_FILTERS[0];
-  $("#activity-tabs").innerHTML = ACTIVITY_FILTERS.map((item) =>
-    `<button class="filter-tab${item === filter ? " active" : ""}" aria-pressed="${item === filter}" type="button" data-activity-filter="${item.id}">${item.label} <span>${numberFormat.format(state.activity.filter(item.test).length)}</span></button>`).join("");
-  const entries = state.activity.filter(filter.test);
-  lastShown.activity = entries;
-  const icons = { out: "↓", add: "+", client: "◉", edit: "✎" };
-  let lastDay = "";
-  log.innerHTML = entries.length ? entries.map((entry) => {
-    const date = new Date(entry.at);
-    const day = date.toLocaleDateString(LOCALE, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
-    const heading = day === lastDay ? "" : `<div class="activity-day">${date.toDateString() === new Date().toDateString() ? "Today" : escapeHtml(day)}</div>`;
-    lastDay = day;
-    const klass = entry.type === "out" ? "out" : entry.type === "add" || entry.type === "client" ? "add" : "";
-    return `${heading}<div class="activity-entry"><span class="activity-icon ${klass}" aria-hidden="true">${icons[entry.type] || "↑"}</span><div class="activity-copy">${escapeHtml(entry.text)}</div><time class="activity-time" datetime="${date.toISOString()}">${date.toLocaleTimeString(LOCALE, { hour: "numeric", minute: "2-digit" })}</time></div>`;
-  }).join("") : `<div class="activity-empty">${state.activity.length ? "Nothing matches this filter yet." : "Your material and client updates will show up here."}</div>`;
-  $("#activity-count").textContent = entries.length === state.activity.length ? plural(entries.length, "entry", "entries")
-    : `${plural(entries.length, "entry", "entries")} of ${numberFormat.format(state.activity.length)}`;
-}
-
-// ---- Pages: each sidebar tab is its own page at #overview, #inventory, #clients, #activity ----
+// ---- Pages: each sidebar tab is its own page at #overview, #clients, #people, #sales, #website ----
 const PAGES = {
-  overview: { title: "Overview", heading: "Hugger Tailoring ’76", eyebrow: "Welcome back", subtitle: "Payments, stock and clients at a glance.", search: "Search people..." },
-  inventory: { title: "Inventory", eyebrow: "Workroom stock", subtitle: "Every fabric, thread and notion, with what's running low.", search: "Search materials..." },
+  overview: { title: "Overview", heading: "Hugger Tailoring ’76", eyebrow: "Welcome back", subtitle: "Payments, sales and clients at a glance.", search: "Search people..." },
   clients: { title: "Clients", eyebrow: "Who we sew for", subtitle: "Hospitals, schools and the other teams we dress.", search: "Search clients..." },
   people: { title: "Walk-in", eyebrow: "Walk-in customers", subtitle: "Walk-in orders and payments, kept separate from client projects.", search: "Search walk-ins..." },
   sales: { title: "Sales", eyebrow: "Walk-ins & clients", subtitle: "Every sale in one place, kept in separate sections for walk-in customers and client projects.", search: "Search sales..." },
-  activity: { title: "Stock activity", eyebrow: "Live log", subtitle: "Every delivery, usage and change, newest first.", search: "Search people..." },
   website: { title: "Website", eyebrow: "Online shop", subtitle: "Orders and quote requests from the website, and the products it shows.", search: "Search orders..." }
 };
 let currentPage = "overview";
@@ -691,12 +596,11 @@ function showPage() {
   document.title = `${page.title} · Hugger Tailoring '76`;
   $("#chart-tip").hidden = true;
   window.scrollTo(0, 0);
-  if (currentPage === "overview") renderMovementChart();
   if (currentPage === "client") renderClientPage();
   if (currentPage === "people") renderPeoplePage();
   if (currentPage === "sales") { renderSalesPage(); renderSalesAnalysis(); }
   updatePersonButtons();
-  const exportLabel = { overview: "Export all (Excel)", inventory: "Export materials", clients: "Export clients", people: "Export walk-ins", sales: "Export sales", client: "Export people", activity: "Export activity" }[currentPage] || "Export Excel";
+  const exportLabel = { overview: "Export all (Excel)", clients: "Export clients", people: "Export walk-ins", sales: "Export sales", client: "Export all" }[currentPage] || "Export Excel";
   document.querySelectorAll("[data-export-excel]").forEach((button) => { button.lastChild.textContent = ` ${exportLabel}`; });
   if (currentPage === "sales") setSalesView(activeSalesView);
 }
@@ -708,55 +612,6 @@ const tableHtml = (header, rows, numeric = []) => `<table><thead><tr>${header.ma
   `<th scope="col"${numeric.includes(i) ? ' class="num"' : ""}>${escapeHtml(title)}</th>`).join("")}</tr></thead><tbody>${rows.map((row) =>
   `<tr>${row.map((cell, i) => `<td${numeric.includes(i) ? ' class="num"' : ""}>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 const tip = (title, ...lines) => escapeHtml(JSON.stringify([title, ...lines]));
-
-function renderValueChart() {
-  const groups = new Map();
-  for (const item of state.items) {
-    const group = groups.get(item.category) || { value: 0, count: 0 };
-    group.value += item.quantity * item.cost;
-    group.count += 1;
-    groups.set(item.category, group);
-  }
-  const rows = [...groups].map(([name, group]) => ({ name, ...group })).sort((a, b) => b.value - a.value);
-  const total = rows.reduce((sum, row) => sum + row.value, 0);
-  const max = rows[0]?.value || 1;
-  $("#value-title").textContent = !rows.length ? "No materials yet"
-    : `${rows[0].name} holds ${percent(rows[0].value, total)} of your ${currency.format(total)} stock`;
-  $("#value-chart").innerHTML = rows.length ? rows.map((row) => `
-    <div class="hbar-row" data-tip="${tip(row.name, `${currency.format(row.value)} · ${percent(row.value, total)} of stock value`, plural(row.count, "material"))}">
-      <span class="hbar-label">${escapeHtml(row.name)}<small>${row.count}</small></span>
-      <span class="hbar-track"><span class="hbar-fill" style="width:${row.value / max * 100}%"></span></span>
-      <span class="hbar-value">${currency.format(row.value)}</span>
-    </div>`).join("") : '<div class="chart-empty">Add materials to see where your money sits.</div>';
-  $("#value-table").innerHTML = tableHtml(["Category", "Materials", "Stock value", "Share"],
-    rows.map((row) => [row.name, row.count, currency.format(row.value), percent(row.value, total)]), [1, 2, 3]);
-}
-
-function renderCoverChart() {
-  const rows = state.items.map((item) => ({ item, ratio: item.minimum > 0 ? item.quantity / item.minimum : null }))
-    .sort((a, b) => (a.ratio ?? Infinity) - (b.ratio ?? Infinity) || a.item.name.localeCompare(b.item.name));
-  const lowCount = state.items.filter(isLowStock).length;
-  const shown = rows.slice(0, 8);
-  $("#cover-title").textContent = !rows.length ? "No materials yet"
-    : lowCount ? `${plural(lowCount, "material")} at or below minimum` : "Every material is above its minimum";
-  $("#cover-chart").innerHTML = rows.length ? shown.map(({ item, ratio }) => {
-    const low = isLowStock(item);
-    const width = ratio === null ? 100 : Math.min(ratio / 2, 1) * 100;
-    const reorder = Math.max(0, Math.round((item.minimum * 2 - item.quantity) * 100) / 100);
-    const advice = ratio === null ? "No minimum set"
-      : low ? `Order about ${numberFormat.format(reorder)} ${item.unit} to reach 2× minimum`
-      : `${numberFormat.format(Math.round(ratio * 10) / 10)}× the minimum`;
-    return `<div class="hbar-row" data-tip="${tip(item.name, `${numberFormat.format(item.quantity)} ${item.unit} in stock · minimum ${numberFormat.format(item.minimum)}`, advice)}">
-      <span class="hbar-label">${escapeHtml(item.name)}</span>
-      <span class="hbar-track"><span class="hbar-fill${low ? " low" : ""}" style="width:${width}%"></span>${ratio === null ? "" : '<span class="hbar-min"></span>'}</span>
-      <span class="hbar-value">${numberFormat.format(item.quantity)}<small> / ${numberFormat.format(item.minimum)} ${escapeHtml(item.unit)}</small>${low ? '<span class="low-flag">▲ Low</span>' : ""}</span>
-    </div>`;
-  }).join("") + (rows.length > shown.length ? `<p class="chart-more">+ ${plural(rows.length - shown.length, "more material")} with healthy stock · see the full list in the table</p>` : "")
-    : '<div class="chart-empty">Add materials and a minimum stock level to track cover.</div>';
-  $("#cover-table").innerHTML = tableHtml(["Material", "In stock", "Minimum", "Cover", "Status"],
-    rows.map(({ item, ratio }) => [item.name, `${numberFormat.format(item.quantity)} ${item.unit}`, `${numberFormat.format(item.minimum)} ${item.unit}`,
-      ratio === null ? "—" : `${numberFormat.format(Math.round(ratio * 10) / 10)}×`, isLowStock(item) ? "Running low" : "In stock"]), [1, 2, 3]);
-}
 
 function renderClientsChart() {
   const statuses = ["Active", "Prospect", "Inactive"];
@@ -782,28 +637,6 @@ function renderClientsChart() {
     rows.map((row) => [TYPE_PLURALS[row.type], row.counts.Active, row.counts.Prospect, row.counts.Inactive, row.total]), [1, 2, 3, 4]);
 }
 
-// Receipts and usages per day for the last 14 days, as grouped columns.
-function movementDays() {
-  const days = [];
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  for (let offset = 13; offset >= 0; offset -= 1) {
-    const day = new Date(today);
-    day.setDate(today.getDate() - offset);
-    days.push({ date: day, received: 0, used: 0 });
-  }
-  const first = days[0].date.getTime();
-  for (const entry of state.activity) {
-    if (entry.at < first) continue;
-    const kind = entry.type === "in" && entry.text.startsWith("Received ") ? "received"
-      : entry.type === "out" && entry.text.startsWith("Used ") ? "used" : null;
-    if (!kind) continue;
-    const day = days[Math.floor((entry.at - first) / 86400000)];
-    if (day) day[kind] += 1;
-  }
-  return days;
-}
-
 function niceMax(value) {
   if (value <= 4) return 4;
   const step = 10 ** Math.floor(Math.log10(value));
@@ -817,66 +650,27 @@ function columnPath(x, base, width, height) {
   return `M${x},${base}V${top + r}Q${x},${top} ${x + r},${top}H${x + width - r}Q${x + width},${top} ${x + width},${top + r}V${base}Z`;
 }
 
-function renderMovementChart() {
-  const box = $("#movement-chart");
-  if (!box) return;
-  const days = movementDays();
-  const received = days.reduce((sum, day) => sum + day.received, 0);
-  const used = days.reduce((sum, day) => sum + day.used, 0);
-  $("#movement-title").textContent = received + used
-    ? `${plural(received, "delivery", "deliveries")} received and ${plural(used, "usage")} recorded`
-    : "No stock movements in the last 14 days";
-  const W = box.clientWidth || 600;
-  const H = box.clientHeight || 190;
-  const m = { top: 8, right: 4, bottom: 22, left: 26 };
-  const plotW = W - m.left - m.right;
-  const plotH = H - m.top - m.bottom;
-  const yMax = niceMax(Math.max(...days.map((day) => Math.max(day.received, day.used))));
-  const y = (value) => m.top + plotH - value / yMax * plotH;
-  const band = plotW / days.length;
-  const barW = Math.max(3, Math.min(14, (band - 8) / 2));
-  const narrow = W < 520;
-  const ticks = [0, yMax / 2, yMax];
-  let svg = ticks.map((tick) => `<line x1="${m.left}" x2="${W - m.right}" y1="${y(tick)}" y2="${y(tick)}" stroke="var(--c-grid)" stroke-width="1"/>
-    <text x="${m.left - 6}" y="${y(tick) + 3}" text-anchor="end">${numberFormat.format(tick)}</text>`).join("");
-  days.forEach((day, index) => {
-    const center = m.left + band * index + band / 2;
-    const base = y(0);
-    svg += `<path d="${columnPath(center - barW - 1, base, barW, base - y(day.received))}" fill="var(--c-received)"/>`;
-    svg += `<path d="${columnPath(center + 1, base, barW, base - y(day.used))}" fill="var(--c-used)"/>`;
-    const showLabel = !narrow || index % 2 === 1 || index === days.length - 1;
-    if (showLabel) {
-      const label = index === days.length - 1 ? "Today"
-        : day.date.getDate() === 1 || index === 0 || (narrow && index === 1) ? day.date.toLocaleDateString(LOCALE, { month: "short", day: "numeric" })
-        : String(day.date.getDate());
-      svg += `<text x="${center}" y="${H - 6}" text-anchor="middle">${escapeHtml(label)}</text>`;
-    }
-    const dateLabel = day.date.toLocaleDateString(LOCALE, { weekday: "short", month: "short", day: "numeric" });
-    svg += `<rect class="hit" x="${m.left + band * index}" y="${m.top}" width="${band}" height="${plotH}" rx="4" data-tip="${tip(dateLabel, `Received: ${day.received}`, `Used: ${day.used}`)}"/>`;
-  });
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${svg}</svg>` +
-    (received + used ? "" : '<p class="chart-overlay">Use <b>± Stock</b> on any material to record deliveries and usage. Each day\'s count shows up here.</p>');
-  $("#movement-table").innerHTML = tableHtml(["Day", "Received", "Used"],
-    days.map((day) => [day.date.toLocaleDateString(LOCALE, { weekday: "short", month: "short", day: "numeric" }), day.received, day.used]), [1, 2]);
-}
-
 // ---- Overview widgets (hero, mini bars, latest people, calendar, clients) ----
 const initials = (name) => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase() || "?";
 
-function renderMiniBars() {
+// Overview card: sales over the last 7 days, with a bar for each day.
+function renderSalesMini() {
+  const days = analysisBuckets("day").slice(-7);
+  const total = (key) => days.reduce((sum, day) => sum + day[key], 0);
+  $("#stat-week-sales").textContent = currency.format(total("sales"));
+  $("#stat-week-collected").textContent = currency.format(total("collected"));
+  $("#stat-week-orders").textContent = numberFormat.format(total("orders"));
   const box = $("#mini-bars");
   if (!box) return;
-  const items = [...state.items].sort((a, b) => (a.quantity / Math.max(a.minimum, 1)) - (b.quantity / Math.max(b.minimum, 1))).slice(0, 7);
-  if (!items.length) { box.innerHTML = '<p class="mini-empty">Add materials to see stock levels.</p>'; return; }
-  box.innerHTML = items.map((item) => {
-    const cover = item.minimum > 0 ? item.quantity / (item.minimum * 2) : 1;
-    const height = Math.max(8, Math.min(1, cover) * 100);
-    const low = isLowStock(item);
-    const label = item.name.split(/\s+/)[0].slice(0, 8);
-    const tip = `${item.name}: ${numberFormat.format(item.quantity)} ${item.unit} (minimum ${numberFormat.format(item.minimum)})${low ? " · running low" : ""}`;
-    return `<div class="mini-bar${low ? " low" : ""}" title="${escapeHtml(tip)}"><span style="height:${height.toFixed(0)}%"></span><small>${escapeHtml(label)}</small></div>`;
+  const max = Math.max(...days.map((day) => day.sales));
+  if (!max) { box.innerHTML = '<p class="mini-empty">No sales in the last 7 days.</p>'; return; }
+  box.innerHTML = days.map((day, index) => {
+    const height = day.sales ? Math.max(8, day.sales / max * 100) : 4;
+    const label = index === days.length - 1 ? "Today" : day.start.toLocaleDateString(LOCALE, { weekday: "short" });
+    const title = `${day.start.toLocaleDateString(LOCALE, { weekday: "long", month: "short", day: "numeric" })}: ${currency.format(day.sales)} sales · ${currency.format(day.collected)} collected`;
+    return `<div class="mini-bar" title="${escapeHtml(title)}"><span style="height:${height.toFixed(0)}%"></span><small>${escapeHtml(label)}</small></div>`;
   }).join("");
-  box.setAttribute("aria-label", items.map((item) => `${item.name} ${numberFormat.format(item.quantity)} ${item.unit}${isLowStock(item) ? ", low" : ""}`).join("; "));
+  box.setAttribute("aria-label", days.map((day) => `${day.start.toLocaleDateString(LOCALE, { weekday: "long" })} ${currency.format(day.sales)}`).join("; "));
 }
 
 function renderRecentPeople() {
@@ -954,18 +748,15 @@ function renderCalendar() {
       <button class="cal-today" type="button" data-cal="0">Today</button>
     </header>
     <div class="cal-grid">${["Sun", "Mon", "Tue", "Wed", "Th", "Fri", "Sat"].map((d) => `<span class="cal-dow">${d}</span>`).join("")}${cells.join("")}</div>
-    <p class="cal-key"><i></i> Days with stock activity</p>`;
+    <p class="cal-key"><i></i> Days with activity</p>`;
 }
 
 function renderDashboard() {
-  renderMiniBars();
+  renderSalesMini();
   renderRecentPeople();
   renderClientList();
   renderCalendar();
-  renderValueChart();
-  renderCoverChart();
   renderClientsChart();
-  renderMovementChart();
 }
 
 // One tooltip for every chart mark that carries data-tip.
@@ -990,8 +781,6 @@ function setupChartTooltips() {
   });
   dashboard.addEventListener("pointerleave", () => { tipBox.hidden = true; });
   window.addEventListener("scroll", () => { tipBox.hidden = true; }, { passive: true });
-  const movementObserver = new ResizeObserver(() => renderMovementChart());
-  movementObserver.observe($("#movement-chart"));
 }
 
 // ---- Client page: #client/<id> lists the people for one client ----
@@ -1018,6 +807,7 @@ function updateClientHeading() {
   document.title = `${title} · Hugger Tailoring '76`;
   $("#edit-current-client").hidden = !client;
   $("#invoice-current-client").hidden = !client;
+  $("#namelist-current-client").hidden = !client;
   updatePersonButtons();
 }
 function updatePersonButtons() {
@@ -1083,7 +873,7 @@ function peopleStatsHtml(people, target, noTargetHint) {
 }
 
 // One table row for a person; the People tab adds a Client column.
-function personRow(person, withClient) {
+function personRow(person, withClient, withDetails = false) {
   const owed = balanceOf(person);
   const payState = person.amountDue === 0 ? (person.amountPaid ? `Paid ${peso.format(person.amountPaid)}` : "No amount set")
     : owed === 0 ? `Paid ${peso.format(person.amountPaid)}` : `Balance ${peso.format(owed)}`;
@@ -1094,11 +884,52 @@ function personRow(person, withClient) {
   return `<tr>
     <td><div class="material-cell"><span class="material-swatch client-swatch">${escapeHtml(person.name.slice(0, 1).toUpperCase())}</span><span class="material-copy"><strong>${escapeHtml(person.name)}</strong><span>${escapeHtml(person.notes || "—")}</span></span></div></td>
     ${withClient ? clientCell + qty + course : course + qty}
-    <td><div class="pay-cell"><span class="pay-pill pay-${person.payment.toLowerCase()}">${escapeHtml(person.payment)}</span><span class="${owed > 0 ? "owed" : "settled"}">${escapeHtml(payState)}</span>${person.receiptNo ? `<span class="receipt-no">Receipt #${escapeHtml(person.receiptNo)}</span>` : ""}</div></td>
+    <td>${withDetails
+      // Walk-in: just Cash / GCash and a Details button (amounts are in the Details window)
+      ? `<div class="pay-cell pay-cell-compact"><span class="pay-pill pay-${person.payment.toLowerCase()}">${escapeHtml(person.payment)}</span><button class="pay-details-button" type="button" data-pay-details="${escapeHtml(person.id)}" aria-label="Payment details for ${escapeHtml(person.name)}">Details</button></div>`
+      : `<div class="pay-cell"><span class="pay-pill pay-${person.payment.toLowerCase()}">${escapeHtml(person.payment)}</span><span class="${owed > 0 ? "owed" : "settled"}">${escapeHtml(payState)}</span>${person.receiptNo ? `<span class="receipt-no">Receipt #${escapeHtml(person.receiptNo)}</span>` : ""}</div>`}</td>
     <td>${statusPill(person)}</td>
     <td><div class="row-actions"><button class="row-action edit-action" type="button" data-edit-person="${escapeHtml(person.id)}" aria-label="Edit ${escapeHtml(person.name)}" title="Edit person"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div></td>
   </tr>`;
 }
+
+// ---- Payment details (Walk-in): what's due, paid and left, with the payment record ----
+let payDetailsPersonId = "";
+function openPaymentDetails(person) {
+  payDetailsPersonId = person.id;
+  const due = person.amountDue, paid = person.amountPaid, left = balanceOf(person);
+  const state_ = due === 0 && paid === 0 ? ["none", "No amount set"]
+    : left === 0 ? ["paid", "Fully paid"]
+    : paid > 0 ? ["partial", "Partly paid"] : ["unpaid", "Not paid yet"];
+  const share = due > 0 ? Math.min(100, Math.round(paid / due * 100)) : paid > 0 ? 100 : 0;
+  const client = person.clientId ? state.clients.find((c) => c.id === person.clientId) : null;
+  $("#pay-details-title").textContent = person.name;
+  $("#pay-details-subtitle").textContent = [client ? client.name : "Walk-in customer", person.course, `${numberFormat.format(person.quantity)} pcs`].filter(Boolean).join(" · ");
+  const row = (label, value) => value ? `<div class="pay-detail-row"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>` : "";
+  $("#pay-details-body").innerHTML = `
+    <div class="pay-status pay-status-${state_[0]}">${escapeHtml(state_[1])}</div>
+    <div class="pay-figures">
+      <div><span>Amount due</span><strong>${peso.format(due)}</strong></div>
+      <div><span>Paid</span><strong class="good">${peso.format(paid)}</strong></div>
+      <div><span>Balance</span><strong class="${left > 0 ? "owe" : "good"}">${peso.format(left)}</strong></div>
+    </div>
+    <div class="pay-progress" role="img" aria-label="${share}% paid"><i style="width:${share}%"></i></div>
+    <p class="pay-progress-note">${due > 0 ? `${share}% paid${left > 0 ? ` · ${peso.format(left)} still to collect` : ""}` : "No amount due has been set for this order."}</p>
+    <div class="pay-detail-list">
+      ${row("Payment method", escapeHtml(person.payment))}
+      ${person.payment === "GCash" ? row("GCash reference", escapeHtml(person.gcashRef || "Not recorded")) : ""}
+      ${row("Receipt no.", escapeHtml(person.receiptNo || "Not recorded"))}
+      ${row("Garment status", statusPill(person))}
+      ${row("Order date", escapeHtml(new Date(person.createdAt).toLocaleDateString(LOCALE, { month: "long", day: "numeric", year: "numeric" })))}
+      ${row("Notes", escapeHtml(person.notes))}
+    </div>`;
+  $("#pay-details-dialog").showModal();
+}
+$("#pay-details-edit").addEventListener("click", () => {
+  const person = state.people.find((entry) => entry.id === payDetailsPersonId);
+  $("#pay-details-dialog").close();
+  if (person) openPersonDialog(person);
+});
 
 // ---- People tab (#people): everyone across all clients ----
 let activePeopleTab = "all";
@@ -1133,7 +964,7 @@ function renderPeoplePage() {
     `<button class="filter-tab${item === tab ? " active" : ""}" aria-pressed="${item === tab}" type="button" data-people-tab="${item.id}">${item.label} <span>${numberFormat.format(base.filter(item.test).length)}</span></button>`).join("");
   const shown = base.filter(tab.test).sort((x, y) => y.createdAt - x.createdAt);
   lastShown.people = shown;
-  $("#all-people-body").innerHTML = shown.map((person) => personRow(person, false)).join("");
+  $("#all-people-body").innerHTML = shown.map((person) => personRow(person, false, true)).join("");
   $("#all-people-empty").hidden = shown.length > 0 || mode === "connecting";
   $("#all-people-empty-title").textContent = all.length ? "Nobody matches these filters" : "No walk-in customers yet";
   $("#all-people-empty-text").textContent = all.length ? "Try another tab, course or status."
@@ -1608,9 +1439,7 @@ async function handlePersonDelete() {
 }
 
 function render() {
-  updateCategories();
   updateStats();
-  renderInventory();
   renderClients();
   renderActivity();
   renderDashboard();
@@ -1635,40 +1464,6 @@ function showToast(message) {
 
 const newId = (prefix) => `${prefix}-${crypto.randomUUID()}`;
 const withoutId = ({ id, ...body }) => body;
-
-function openItemDialog(item) {
-  elements.itemForm.reset();
-  $("#item-id").value = item ? item.id : "";
-  $("#item-dialog-title").textContent = item ? "Edit material" : "Add a material";
-  $("#save-item-button").textContent = item ? "Save changes" : "Save material";
-  if (item) {
-    $("#item-name").value = item.name;
-    $("#item-category").value = item.category;
-    $("#item-variant").value = item.variant;
-    $("#item-quantity").value = item.quantity;
-    $("#item-unit").value = item.unit;
-    $("#item-minimum").value = item.minimum;
-    $("#item-cost").value = item.cost;
-    $("#item-location").value = item.location;
-  } else {
-    $("#item-minimum").value = "0";
-    $("#item-cost").value = "0";
-  }
-  elements.itemDialog.showModal();
-  $("#item-name").focus();
-}
-
-function openAdjustmentDialog(item) {
-  elements.adjustForm.reset();
-  $("#adjust-item-id").value = item.id;
-  $("#adjust-item-name").textContent = item.name;
-  $("#adjust-available").textContent = `${numberFormat.format(item.quantity)} ${item.unit}`;
-  $("#adjust-unit").textContent = item.unit;
-  $("#adjust-error").hidden = true;
-  setMovement("in");
-  elements.adjustDialog.showModal();
-  $("#adjust-quantity").focus();
-}
 
 function updateProjectLine() {
   const total = Number($("#client-project").value || 0), collected = Number($("#client-collected").value || 0);
@@ -1702,69 +1497,9 @@ function openClientDialog(client) {
   $("#client-name").focus();
 }
 
-function setMovement(direction) {
-  movementDirection = direction;
-  $("#adjust-direction").value = direction;
-  document.querySelectorAll(".movement-option").forEach((button) => {
-    button.classList.toggle("active", button.dataset.movement === direction);
-  });
-  $("#adjust-submit").textContent = direction === "in" ? "Record receipt" : "Record usage";
-}
-
 function replaceById(list, record) {
   const index = list.findIndex((entry) => entry.id === record.id);
   return index >= 0 ? list.map((entry, i) => i === index ? record : entry) : [...list, record];
-}
-
-async function handleItemSubmit(event) {
-  event.preventDefault();
-  const form = new FormData(elements.itemForm);
-  const name = String(form.get("name")).trim();
-  const item = {
-    id: $("#item-id").value || newId("item"),
-    name,
-    category: String(form.get("category")),
-    variant: String(form.get("variant")).trim(),
-    location: String(form.get("location")).trim(),
-    quantity: Number(form.get("quantity")),
-    unit: String(form.get("unit")),
-    minimum: Number(form.get("minimum") || 0),
-    cost: Number(form.get("cost") || 0)
-  };
-  if (!isValidItem(item) || !name) {
-    showToast("Enter a name and valid, non-negative quantities and costs.");
-    return;
-  }
-  const existing = state.items.some((entry) => entry.id === item.id);
-  state.items = replaceById(state.items, item);
-  addActivity(existing ? `Updated ${item.name} details` : `Added ${item.name} to your workroom`, existing ? "edit" : "add");
-  elements.itemDialog.close();
-  render();
-  const saved = await persist([{ op: "upsert", table: "items", record: item }]);
-  if (saved) showToast(existing ? "Material details saved." : "Material added to your inventory.");
-}
-
-async function handleAdjustmentSubmit(event) {
-  event.preventDefault();
-  const item = state.items.find((entry) => entry.id === $("#adjust-item-id").value);
-  const quantity = Number($("#adjust-quantity").value);
-  const error = $("#adjust-error");
-  const fail = (message) => { error.textContent = message; error.hidden = false; };
-  if (!item) return fail("This material could not be found. Close this window and try again.");
-  if (!Number.isFinite(quantity) || quantity <= 0) return fail("Enter a quantity greater than zero.");
-  if (movementDirection === "out" && quantity > item.quantity) {
-    return fail(`Only ${numberFormat.format(item.quantity)} ${item.unit} available. Enter a smaller quantity.`);
-  }
-  const updated = { ...item, quantity: Math.round((item.quantity + (movementDirection === "in" ? quantity : -quantity)) * 100) / 100 };
-  state.items = replaceById(state.items, updated);
-  const note = $("#adjust-note").value.trim();
-  const phrase = movementDirection === "in" ? "Received" : "Used";
-  addActivity(`${phrase} ${numberFormat.format(quantity)} ${item.unit} of ${item.name}${note ? ` · ${note}` : ""}`, movementDirection);
-  const direction = movementDirection;
-  elements.adjustDialog.close();
-  render();
-  const saved = await persist([{ op: "update", table: "items", id: item.id, patch: { quantity: updated.quantity } }]);
-  if (saved) showToast(direction === "in" ? "Stock receipt recorded." : "Stock usage recorded.");
 }
 
 async function handleClientSubmit(event) {
@@ -1829,19 +1564,6 @@ async function handleClientDelete() {
   if (saved) showToast("Client deleted.");
 }
 
-async function exportCsv() {
-  const rows = [
-    ["Material", "Variant", "Category", "Location", "Quantity", "Unit", "Minimum stock", "Unit cost", "Stock value", "Status"],
-    ...state.items.map((item) => [
-      item.name, item.variant, item.category, item.location, item.quantity, item.unit,
-      item.minimum, item.cost, (item.quantity * item.cost).toFixed(2), isLowStock(item) ? "Running low" : "In stock"
-    ])
-  ];
-  const csv = "﻿" + rows.map((row) => row.map((value) => `"${String(value).replace(/"/g, '""')}"`).join(",")).join("\r\n");
-  const saved = await saveFile(`hugger-inventory-${todayStamp()}.csv`, new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  showToast(saved ? "Inventory CSV exported." : "The CSV wasn't saved.");
-}
-
 const todayStamp = () => new Date().toISOString().slice(0, 10);
 
 // Hands a file to the viewer: the platform's save dialog in the web app, a normal download otherwise.
@@ -1904,23 +1626,6 @@ async function logoBase64() {
 }
 
 // ---- What each kind of report contains ----
-function materialsReport(items, filterNote) {
-  const total = items.reduce((sum, item) => sum + item.quantity * item.cost, 0);
-  return {
-    name: "Materials", title: "Materials & stock", filterNote,
-    figures: [["Materials", items.length, XL.int], ["Stock value", money2(total), XL.peso], ["Running low", items.filter(isLowStock).length, XL.int]],
-    columns: [
-      { header: "Material", width: 28, bold: true }, { header: "Variant", width: 22 }, { header: "Category", width: 13 },
-      { header: "Location", width: 20 }, { header: "In stock", width: 10, format: XL.num }, { header: "Unit", width: 8 },
-      { header: "Minimum", width: 10, format: XL.num }, { header: "Unit cost", width: 13, format: XL.peso },
-      { header: "Stock value", width: 14, format: XL.peso }, { header: "Status", width: 13, flag: (value) => value === "Running low" }
-    ],
-    rows: items.map((item) => [item.name, item.variant, item.category, item.location, item.quantity, item.unit, item.minimum, item.cost,
-      money2(item.quantity * item.cost), isLowStock(item) ? "Running low" : "In stock"]),
-    totals: ["Total", "", "", "", "", "", "", "", money2(total), ""]
-  };
-}
-
 function clientsReport(clients, filterNote) {
   const assigned = (client) => peopleOf(client.id).reduce((sum, person) => sum + person.quantity, 0);
   return {
@@ -2034,30 +1739,17 @@ function peopleReport(people, { client = null, filterNote = "", walkIn = false }
   };
 }
 
-function activityReport(entries, filterNote) {
-  return {
-    name: "Activity", title: "Stock activity", filterNote,
-    figures: [["Entries", entries.length, XL.int]],
-    columns: [{ header: "Date", width: 22, format: XL.date }, { header: "Activity", width: 70, wrap: true }, { header: "Type", width: 12 }],
-    rows: entries.map((entry) => [new Date(entry.at), entry.text,
-      { in: "Received", out: "Used", add: "Added", edit: "Edited", client: "Client", remove: "Removed" }[entry.type] || entry.type]),
-    totals: null
-  };
-}
-
 // Short description of the filters in use, printed under the title.
 function filterNoteFor(page) {
   const parts = [];
   const pick = (selector, all = "all") => { const el = $(selector); return el && el.value !== all ? el.options?.[el.selectedIndex]?.text || el.value : ""; };
   const search = (selector) => { const value = $(selector)?.value.trim(); return value ? `search "${value}"` : ""; };
-  if (page === "inventory") parts.push(activeFilter === "low" ? "Running low only" : "", pick("#category-filter"), search("#search-input"));
   if (page === "clients") parts.push(activeClientType !== "all" ? TYPE_PLURALS[activeClientType] : "", pick("#client-status-filter"), search("#client-search"));
   if (page === "people") parts.push(activePeopleTab !== "all" ? PEOPLE_TABS.find((tab) => tab.id === activePeopleTab)?.label : "",
     pick("#all-people-course"), pick("#all-people-payment"), pick("#all-people-status"), search("#all-people-search"));
   if (page === "client") parts.push(activeCourse !== "all" ? activeCourse : "", pick("#people-payment-filter"), pick("#people-status-filter"), search("#people-search"));
   if (page === "sales") parts.push(activeSalesTab !== "all" ? (SALE_KINDS.find((kind) => kind.id === activeSalesTab)?.label || "") : "",
     pick("#sales-payment"), search("#sales-search"));
-  if (page === "activity") parts.push(activeActivityFilter !== "all" ? ACTIVITY_FILTERS.find((item) => item.id === activeActivityFilter)?.label : "");
   const used = parts.filter(Boolean);
   return used.length ? `Filtered: ${used.join(", ")}` : "";
 }
@@ -2072,11 +1764,7 @@ async function exportExcel() {
   let reports;
   let filename;
   let message;
-  if (currentPage === "inventory") {
-    reports = [materialsReport([...lastShown.inventory].sort(byName), note)];
-    filename = "hugger-materials";
-    message = `Exported ${plural(lastShown.inventory.length, "material")}.`;
-  } else if (currentPage === "clients") {
+  if (currentPage === "clients") {
     reports = [clientsReport([...lastShown.clients].sort(byName), note)];
     filename = "hugger-clients";
     message = `Exported ${plural(lastShown.clients.length, "client")}.`;
@@ -2099,15 +1787,10 @@ async function exportExcel() {
     reports = [peopleReport(sortPeople(lastShown.client), { client, filterNote: note })];
     filename = `hugger-people-${fileSlug(client.name)}`;
     message = `Exported ${plural(lastShown.client.length, "person", "people")} for ${client.name}.`;
-  } else if (currentPage === "activity") {
-    reports = [activityReport(lastShown.activity, note)];
-    filename = "hugger-activity";
-    message = `Exported ${plural(lastShown.activity.length, "activity entry", "activity entries")}.`;
   } else {
-    reports = [materialsReport([...state.items].sort(byName)), clientsReport([...state.clients].sort(byName)),
-      peopleReport(sortPeople(state.people)), salesReport(salesEntries()), activityReport(state.activity)];
+    reports = [clientsReport([...state.clients].sort(byName)), peopleReport(sortPeople(state.people)), salesReport(salesEntries())];
     filename = "hugger-all";
-    message = "Exported everything: Materials, Clients, People, Sales and Activity sheets.";
+    message = "Exported everything: Clients, People and Sales sheets.";
   }
   try {
     const workbook = new ExcelJS.Workbook();
@@ -2184,7 +1867,6 @@ function openInvoiceDialog(client) {
   $("#invoice-client-name").textContent = client.name;
   $("#invoice-number").value = `INV-${dateInput(today).replace(/-/g, "")}-${initials}`;
   $("#invoice-date").value = dateInput(today);
-  $("#invoice-due").value = dateInput(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 15));
   $("#invoice-notes").value = "";
   $("#invoice-error").hidden = true;
   $("#invoice-preview").innerHTML = `
@@ -2205,11 +1887,8 @@ async function handleInvoiceSubmit(event) {
   if (!window.ExcelJS) return fail("Excel export couldn't load. Check your internet connection and reload the page.");
   const number = $("#invoice-number").value.trim();
   const date = new Date(`${$("#invoice-date").value}T00:00:00`);
-  const dueDate = new Date(`${$("#invoice-due").value}T00:00:00`);
   if (!number) return fail("Enter an invoice number.");
-  if (Number.isNaN(date.getTime()) || Number.isNaN(dueDate.getTime())) return fail("Enter the invoice date and due date.");
-  if (dueDate < date) return fail("The due date can't be before the invoice date.");
-  const days = Math.round((dueDate - date) / 86400000);
+  if (Number.isNaN(date.getTime())) return fail("Enter the invoice date.");
   const { items, people, clientPaid } = invoiceFor(client);
   const button = $("#invoice-submit");
   button.disabled = true;
@@ -2218,7 +1897,7 @@ async function handleInvoiceSubmit(event) {
     describeWorkbook(workbook, `Invoice ${number} — ${client.name}`);
     const images = await brandImages(workbook, await logoBase64());
     const { due } = addInvoiceSheet(workbook, images, {
-      number, date, dueDate, terms: days === 0 ? "Due on receipt" : `Due in ${days} days`,
+      number, date,
       client: { name: client.name, contact: client.contact, address: client.address, phone: client.phone, email: client.email },
       items, people, clientPaid, notes: $("#invoice-notes").value.trim()
     });
@@ -2234,6 +1913,44 @@ async function handleInvoiceSubmit(event) {
     button.disabled = false;
   }
 }
+// ---- Name list for a client (the list given to the client): one sheet per field / course ----
+async function exportNameList(client) {
+  if (!window.ExcelJS) return showToast("Excel export couldn't load. Check your internet connection and reload the page.");
+  const people = [...peopleOf(client.id)].sort((a, b) => a.createdAt - b.createdAt);
+  if (!people.length) return showToast("This client has no people yet. Add people first.");
+  // Group by field / course (sheets in A–Z order, "Others" last)
+  const groups = new Map();
+  for (const person of people) {
+    const key = person.course.trim() || "Others";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(person.name);
+  }
+  const used = new Set();
+  const sheetNameFor = (text) => {
+    let base = text.replace(/[\[\]:*?\/\\]/g, "-").slice(0, 28) || "List";
+    let name = base, n = 2;
+    while (used.has(name.toLowerCase())) name = `${base.slice(0, 25)} (${n++})`;
+    used.add(name.toLowerCase());
+    return name;
+  };
+  try {
+    const workbook = new ExcelJS.Workbook();
+    describeWorkbook(workbook, `${client.name} — name list`);
+    const images = await brandImages(workbook, await logoBase64());
+    const ordered = [...groups].sort(([x], [y]) => (x === "Others") - (y === "Others") || x.localeCompare(y, undefined, { numeric: true }));
+    for (const [group, names] of ordered) {
+      addNameListSheet(workbook, images, { sheetName: sheetNameFor(group), title: client.name, group, names });
+    }
+    const blob = new Blob([await workbook.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const saved = await saveFile(`${fileSlug(client.name)}-name-list-${todayStamp()}.xlsx`, blob);
+    showToast(saved ? `Name list for ${client.name} downloaded: ${plural(people.length, "name")} in ${plural(groups.size, "group")}.` : "The Excel file wasn't saved.");
+  } catch (error) {
+    console.error("Name list export failed.", error);
+    showToast("Couldn't create the name list. Please try again.");
+  }
+}
+$("#namelist-current-client").addEventListener("click", () => { const client = currentClient(); if (client) exportNameList(client); });
+
 $("#invoice-form").addEventListener("submit", handleInvoiceSubmit);
 $("#invoice-current-client").addEventListener("click", () => { const client = currentClient(); if (client) openInvoiceDialog(client); });
 $("#sales-body").addEventListener("click", (event) => {
@@ -2242,15 +1959,10 @@ $("#sales-body").addEventListener("click", (event) => {
   if (client) openInvoiceDialog(client);
 });
 
-document.querySelectorAll("[data-open-item]").forEach((button) => button.addEventListener("click", () => openItemDialog()));
 document.querySelectorAll("[data-open-client]").forEach((button) => button.addEventListener("click", () => openClientDialog()));
 document.querySelectorAll("[data-close-dialog]").forEach((button) => button.addEventListener("click", () => button.closest("dialog").close()));
-elements.itemForm.addEventListener("submit", handleItemSubmit);
-elements.adjustForm.addEventListener("submit", handleAdjustmentSubmit);
 elements.clientForm.addEventListener("submit", handleClientSubmit);
 $("#client-delete").addEventListener("click", handleClientDelete);
-elements.search.addEventListener("input", renderInventory);
-elements.categoryFilter.addEventListener("change", renderInventory);
 elements.clientSearch.addEventListener("input", renderClients);
 elements.clientStatusFilter.addEventListener("change", renderClients);
 elements.clientTabs.addEventListener("click", (event) => {
@@ -2259,38 +1971,11 @@ elements.clientTabs.addEventListener("click", (event) => {
   activeClientType = button.dataset.clientType;
   renderClients();
 });
-$("#export-button").addEventListener("click", exportCsv);
 document.querySelectorAll("[data-export-excel]").forEach((button) => button.addEventListener("click", exportExcel));
-document.querySelectorAll("[data-filter]").forEach((button) => button.addEventListener("click", () => {
-  activeFilter = button.dataset.filter;
-  document.querySelectorAll("[data-filter]").forEach((tab) => { tab.classList.toggle("active", tab === button); tab.setAttribute("aria-pressed", String(tab === button)); });
-  renderInventory();
-}));
-document.querySelectorAll(".movement-option").forEach((button) => button.addEventListener("click", () => setMovement(button.dataset.movement)));
-elements.inventoryBody.addEventListener("click", (event) => {
-  const button = event.target.closest("button");
-  if (!button) return;
-  const item = state.items.find((entry) => entry.id === (button.dataset.edit || button.dataset.adjust));
-  if (!item) return;
-  if (button.dataset.edit) openItemDialog(item);
-  if (button.dataset.adjust) openAdjustmentDialog(item);
-});
 elements.clientsBody.addEventListener("click", (event) => {
   const button = event.target.closest("[data-edit-client]");
   const client = button && state.clients.find((entry) => entry.id === button.dataset.editClient);
   if (client) openClientDialog(client);
-});
-$(".notification-button").addEventListener("click", () => {
-  activeFilter = "low";
-  document.querySelectorAll("[data-filter]").forEach((tab) => { tab.classList.toggle("active", tab.dataset.filter === "low"); tab.setAttribute("aria-pressed", String(tab.dataset.filter === "low")); });
-  renderInventory();
-  window.location.hash = "inventory";
-});
-$("#activity-tabs").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-activity-filter]");
-  if (!button) return;
-  activeActivityFilter = button.dataset.activityFilter;
-  renderActivityLog();
 });
 elements.personForm.addEventListener("submit", handlePersonSubmit);
 for (const id of ["#client-project", "#client-collected"]) $(id).addEventListener("input", updateProjectLine);
@@ -2301,6 +1986,12 @@ document.querySelectorAll("[data-open-person]").forEach((button) => button.addEv
 $("#edit-current-client").addEventListener("click", () => { const client = currentClient(); if (client) openClientDialog(client); });
 for (const body of [$("#people-body"), $("#all-people-body"), $("#sales-body")]) {
   body.addEventListener("click", (event) => {
+    const details = event.target.closest("[data-pay-details]");
+    if (details) {
+      const person = state.people.find((entry) => entry.id === details.dataset.payDetails);
+      if (person) openPaymentDetails(person);
+      return;
+    }
     const button = event.target.closest("[data-edit-person]");
     const person = button && state.people.find((entry) => entry.id === button.dataset.editPerson);
     if (person) openPersonDialog(person);
@@ -2373,7 +2064,7 @@ if (elements.loginDialog) {
   });
 }
 // Search pill in the header: types into the current page's own search box.
-const PAGE_SEARCH = { inventory: "#search-input", clients: "#client-search", client: "#people-search", people: "#all-people-search", sales: "#sales-search" };
+const PAGE_SEARCH = { clients: "#client-search", client: "#people-search", people: "#all-people-search", sales: "#sales-search" };
 function syncGlobalSearch(page) {
   const input = $("#global-search");
   if (!input) return;
@@ -2424,103 +2115,6 @@ if (useSupabase) {
   window.setInterval(checkIdle, 30 * 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkIdle(); });
 }
-
-// ---- Hugger AI guide: chat panel → Edge Function "hugger-assistant" (the AI key stays on the server) ----
-const aiTurns = [];
-let aiBusy = false;
-function aiFormat(text) {
-  return escapeHtml(text)
-    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\n/g, "<br>");
-}
-function aiAdd(role, text) {
-  const bubble = document.createElement("div");
-  bubble.className = `ai-msg ai-${role}`;
-  bubble.innerHTML = role === "user" ? escapeHtml(text).replace(/\n/g, "<br>") : aiFormat(text);
-  $("#ai-log").append(bubble);
-  $("#ai-log").scrollTop = $("#ai-log").scrollHeight;
-  return bubble;
-}
-function aiGreeting() {
-  $("#ai-log").innerHTML = "";
-  aiAdd("assistant", "Hi! I'm Hugger AI. Ask me how to do anything in the system, like adding a walk-in, recording stock or checking who still owes.");
-  $("#ai-suggest").hidden = false;
-}
-// A few totals so the guide can give useful next steps (no names or contact details are sent).
-function aiSnapshot() {
-  const sales = salesSum(salesEntries());
-  return [
-    `${state.items.length} materials, ${state.items.filter(isLowStock).length} running low`,
-    `${state.clients.length} clients`,
-    `${walkIns().length} walk-in customers`,
-    `${state.people.filter((p) => balanceOf(p) > 0).length} people with a balance`,
-    `sales ${peso.format(sales.amount)}, collected ${peso.format(sales.collected)}, balance ${peso.format(sales.balance)}`
-  ].join("; ");
-}
-async function aiAsk(question) {
-  question = question.trim();
-  if (!question || aiBusy) return;
-  if (!sb) { aiAdd("assistant", "The AI guide works when the system is connected online."); return; }
-  aiBusy = true;
-  $("#ai-send").disabled = true;
-  $("#ai-suggest").hidden = true;
-  aiAdd("user", question);
-  aiTurns.push({ role: "user", content: question });
-  const waiting = aiAdd("assistant", "Thinking…");
-  waiting.classList.add("ai-wait");
-  try {
-    const { data, error } = await sb.functions.invoke("hugger-assistant", {
-      body: { messages: aiTurns, page: (PAGES[currentPage] || PAGES.clients).title, snapshot: aiSnapshot() }
-    });
-    let reply = data?.reply;
-    if (error) {
-      const detail = await error.context?.json?.().catch(() => null);
-      reply = detail?.error || (error.name === "FunctionsFetchError" || error.context?.status === 404 || /not found|404/i.test(error.message)
-        ? "The AI guide isn't set up yet. Deploy the hugger-assistant function in Supabase (see README)." : "The AI guide couldn't answer right now. Try again.");
-      aiTurns.pop();
-    } else {
-      aiTurns.push({ role: "assistant", content: reply });
-    }
-    waiting.classList.remove("ai-wait");
-    waiting.innerHTML = aiFormat(reply || "Sorry, no answer came back. Try again.");
-  } catch {
-    aiTurns.pop();
-    waiting.classList.remove("ai-wait");
-    waiting.textContent = "Couldn't reach the AI guide. Check your internet connection.";
-  } finally {
-    aiBusy = false;
-    $("#ai-send").disabled = false;
-    $("#ai-log").scrollTop = $("#ai-log").scrollHeight;
-  }
-}
-function aiToggle(open) {
-  $("#ai-panel").hidden = !open;
-  $("#ai-open").setAttribute("aria-expanded", String(open));
-  $("#ai-open").classList.toggle("open", open);
-  if (open) {
-    if (!$("#ai-log").children.length) aiGreeting();
-    $("#ai-input").focus();
-  }
-}
-$("#ai-open").addEventListener("click", () => aiToggle($("#ai-panel").hidden));
-$("#ai-close").addEventListener("click", () => aiToggle(false));
-$("#ai-clear").addEventListener("click", () => { aiTurns.length = 0; aiGreeting(); $("#ai-input").focus(); });
-$("#ai-suggest").addEventListener("click", (event) => { const b = event.target.closest("button"); if (b) aiAsk(b.textContent); });
-$("#ai-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  const input = $("#ai-input");
-  const text = input.value;
-  input.value = "";
-  input.style.height = "";
-  aiAsk(text);
-});
-$("#ai-input").addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); $("#ai-form").requestSubmit(); }
-});
-$("#ai-input").addEventListener("input", (event) => { const t = event.target; t.style.height = ""; t.style.height = `${Math.min(t.scrollHeight, 120)}px`; });
-document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !$("#ai-panel").hidden && !document.querySelector("dialog[open]")) aiToggle(false); });
-window.addEventListener("hugger:signedin", () => { $("#ai-open").hidden = false; });
 
 // Small bridge so website.js (online orders & products) can reuse the app's
 // Supabase session, toasts and People records.

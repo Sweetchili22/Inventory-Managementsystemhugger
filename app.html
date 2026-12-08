@@ -10,13 +10,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=20261208">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
-    <script src="supabase-config.js"></script>
-    <script src="excel-report.js" defer></script>
-    <script src="app.js" defer></script>
-    <script src="website.js" defer></script>
+    <script src="supabase-config.js?v=20261208"></script>
+    <script src="excel-report.js?v=20261208" defer></script>
+    <script src="app.js?v=20261208" defer></script>
+    <script src="website.js?v=20261208" defer></script>
   </head>
   <body>
     <div class="splash" id="splash" role="status" aria-label="Loading your workroom">
@@ -36,10 +36,6 @@
           <a class="nav-link active" href="#overview" aria-current="page">
             <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg></span> Overview
           </a>
-          <a class="nav-link" href="#inventory">
-            <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7.5 12 3l8 4.5v9L12 21l-8-4.5z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></svg></span> Inventory
-            <span class="nav-count" id="nav-item-count">0</span>
-          </a>
           <a class="nav-link" href="#clients">
             <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4M18.5 14.8c1.6.8 2.6 2.5 3 5.2"/></svg></span> Clients
             <span class="nav-count" id="nav-client-count">0</span>
@@ -51,9 +47,6 @@
           <a class="nav-link" href="#sales">
             <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg></span> Sales
             <span class="nav-count" id="nav-sales-count">0</span>
-          </a>
-          <a class="nav-link" href="#activity">
-            <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></span> Stock activity
           </a>
           <a class="nav-link" href="#website">
             <span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg></span> Website
@@ -84,32 +77,23 @@
               <span class="sr-only">Search</span>
               <input id="global-search" type="search" placeholder="Search here..." autocomplete="off">
             </label>
-            <button class="icon-button ai-top-button" id="ai-open" type="button" hidden aria-expanded="false" aria-controls="ai-panel" aria-label="Ask Hugger AI" title="Ask Hugger AI">
-              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.6L18.5 9.4l-4.7 1.8L12 16l-1.8-4.8L5.5 9.4l4.7-1.8z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg>
-            </button>
-            <a class="icon-button notification-button" href="#inventory" aria-label="Low stock alerts" title="Low stock alerts">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg><i id="notification-dot"></i>
-            </a>
             <span class="top-avatar" title="Hugger Tailoring ’76"><img src="logo.jpg" alt="" width="40" height="40"><i></i></span>
           </div>
         </header>
 
         <div class="page-wrap">
           <section class="page-heading">
-            <p class="page-subtitle" id="page-subtitle">Stock, payments and clients at a glance.</p>
+            <p class="page-subtitle" id="page-subtitle">Payments, sales and clients at a glance.</p>
             <div class="heading-actions">
-              <div class="button-group" data-views="overview inventory clients activity client people sales">
+              <div class="button-group" data-views="overview clients client people sales">
                 <button class="button button-quiet" type="button" data-export-excel title="Download a formatted Excel report of this page"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg> Export Excel</button>
-                <button class="button button-quiet" id="export-button" type="button" data-views="inventory" title="Download materials as a plain CSV file">CSV</button>
               </div>
               <a class="button button-quiet" href="#clients" data-views="client"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg> All clients</a>
+              <button class="button button-quiet" type="button" id="namelist-current-client" data-views="client" title="Download the list of names to give to this client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg> Export name list</button>
               <button class="button button-quiet" type="button" id="invoice-current-client" data-views="client" title="Make an Excel invoice for this client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg> Create invoice</button>
               <button class="button button-quiet" type="button" id="edit-current-client" data-views="client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> Edit client</button>
               <button class="button button-primary" type="button" data-open-person data-views="client"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add person</button>
               <button class="button button-primary" type="button" data-open-person data-views="people"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add walk-in</button>
-              <button class="button button-primary" type="button" data-open-item data-views="overview inventory">
-                <svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add material
-              </button>
               <button class="button button-primary" type="button" data-open-client data-views="clients">
                 <svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add client
               </button>
@@ -131,9 +115,9 @@
                   </div>
                 </article>
                 <article class="mini-card">
-                  <header class="card-head"><span class="card-label">Materials tracked</span><a class="card-more" href="#inventory" aria-label="Open inventory">···</a></header>
-                  <div class="mini-value"><span id="stat-items">0</span><small>worth <b id="stat-value">₱0</b> · <b id="stat-low">0</b> low</small></div>
-                  <div class="mini-bars" id="mini-bars" role="img" aria-label="Stock level of each material"></div>
+                  <header class="card-head"><span class="card-label">Sales · last 7 days</span><a class="card-more" href="#sales" aria-label="Open sales">···</a></header>
+                  <div class="mini-value"><span id="stat-week-sales">₱0</span><small><b id="stat-week-collected">₱0</b> collected · <b id="stat-week-orders">0</b> orders</small></div>
+                  <div class="mini-bars" id="mini-bars" role="img" aria-label="Sales for each of the last 7 days"></div>
                 </article>
               </section>
 
@@ -144,7 +128,6 @@
           <section class="activity-section activity-inline">
             <div class="activity-heading">
               <div><h2>Recent activity</h2><p>The latest changes across your workroom.</p></div>
-              <a class="button button-quiet" href="#activity">See all activity →</a>
             </div>
             <div class="activity-card" id="activity-list"></div>
           </section>
@@ -163,35 +146,6 @@
           <section class="dashboard" aria-label="Dashboard charts">
             <article class="chart-card chart-card-wide">
               <header class="chart-head">
-                <div><span class="chart-kicker">Stock movements · last 14 days</span><h3 id="movement-title">No stock movements yet</h3></div>
-                <div class="chart-legend" aria-label="Legend">
-                  <span><i class="key key-received"></i>Received</span>
-                  <span><i class="key key-used"></i>Used</span>
-                </div>
-              </header>
-              <div class="movement-chart" id="movement-chart" role="img" aria-label="Column chart of stock receipts and usages per day"></div>
-              <details class="chart-table"><summary>View as table</summary><div id="movement-table"></div></details>
-            </article>
-
-            <article class="chart-card">
-              <header class="chart-head">
-                <div><span class="chart-kicker">Stock value by category</span><h3 id="value-title">No materials yet</h3></div>
-              </header>
-              <div class="hbars" id="value-chart"></div>
-              <details class="chart-table"><summary>View as table</summary><div id="value-table"></div></details>
-            </article>
-
-            <article class="chart-card">
-              <header class="chart-head">
-                <div><span class="chart-kicker">Stock against minimum</span><h3 id="cover-title">No materials yet</h3></div>
-                <span class="chart-note">Line marks the minimum · bar ends at 2×</span>
-              </header>
-              <div class="hbars" id="cover-chart"></div>
-              <details class="chart-table"><summary>View as table</summary><div id="cover-table"></div></details>
-            </article>
-
-            <article class="chart-card chart-card-wide">
-              <header class="chart-head">
                 <div><span class="chart-kicker">Clients by type</span><h3 id="clients-chart-title">No clients yet</h3></div>
                 <div class="chart-legend" aria-label="Legend">
                   <span><i class="key key-active"></i>Active</span>
@@ -205,58 +159,6 @@
           </section>
           <div class="chart-tip" id="chart-tip" role="tooltip" hidden></div>
 
-          </div>
-
-          <div class="view" data-view="inventory" hidden>
-          <section class="inventory-section">
-            <div class="inventory-card">
-              <div class="table-toolbar">
-                <div class="filter-tabs" role="group" aria-label="Filter inventory">
-                  <button class="filter-tab active" type="button" data-filter="all" aria-pressed="true">All materials <span id="all-count">0</span></button>
-                  <button class="filter-tab" type="button" data-filter="low" aria-pressed="false">Running low <span id="low-count">0</span></button>
-                </div>
-                <div class="toolbar-controls">
-                  <label class="search-box">
-                    <span aria-hidden="true">⌕</span>
-                    <input id="search-input" type="search" placeholder="Search materials..." aria-label="Search materials">
-                    <kbd>/</kbd>
-                  </label>
-                  <label class="select-wrap">
-                    <span class="sr-only">Filter by category</span>
-                    <select id="category-filter" aria-label="Filter by category"><option value="all">All categories</option></select>
-                    <span class="select-caret" aria-hidden="true">⌄</span>
-                  </label>
-                </div>
-              </div>
-
-              <div class="table-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">MATERIAL</th>
-                      <th scope="col">CATEGORY</th>
-                      <th scope="col">LOCATION</th>
-                      <th scope="col">IN STOCK</th>
-                      <th scope="col">UNIT COST</th>
-                      <th scope="col">STATUS</th>
-                      <th scope="col"><span class="sr-only">Actions</span></th>
-                    </tr>
-                  </thead>
-                  <tbody id="inventory-body"></tbody>
-                </table>
-                <div class="empty-state" id="empty-state" hidden>
-                  <span class="empty-icon" aria-hidden="true">⌕</span>
-                  <strong>No materials found</strong>
-                  <p>Try a different search, or add a new material to your workroom.</p>
-                  <button class="button button-secondary" type="button" data-open-item>Add a material</button>
-                </div>
-              </div>
-              <div class="table-footer">
-                <span id="table-count">Showing 0 materials</span>
-                <span class="footer-note"><span class="status-dot dot-green"></span> Stock updates as you work</span>
-              </div>
-            </div>
-          </section>
           </div>
 
           <div class="view" data-view="clients" hidden>
@@ -500,19 +402,6 @@
           </div>
           </div>
 
-          <div class="view" data-view="activity" hidden>
-          <section class="activity-section activity-page">
-            <div class="inventory-card">
-              <div class="table-toolbar">
-                <div class="filter-tabs" id="activity-tabs" role="group" aria-label="Filter activity"></div>
-                <span class="activity-live"><i></i> LIVE LOG</span>
-              </div>
-              <div class="activity-log" id="activity-log"></div>
-              <div class="table-footer"><span id="activity-count">0 entries</span><span class="footer-note">Keeps the latest 200 changes</span></div>
-            </div>
-          </section>
-          </div>
-
           <!-- WEBSITE: online orders, quotes and the website catalogue (website.js) -->
           <div class="view" data-view="website" hidden>
           <div class="web-setup" id="web-setup" hidden>
@@ -597,53 +486,13 @@
       </main>
     </div>
 
-    <dialog class="app-dialog" id="item-dialog" aria-labelledby="item-dialog-title">
-      <form id="item-form">
-        <div class="dialog-header">
-          <div><div class="eyebrow"><span class="eyebrow-line"></span> WORKROOM STOCK</div><h2 id="item-dialog-title">Add a material</h2></div>
-          <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
-        </div>
-        <input id="item-id" type="hidden">
-        <div class="form-grid">
-          <label class="field field-wide">Material name <span class="required-mark">*</span><input id="item-name" name="name" required maxlength="70" placeholder="e.g. Linen, natural"></label>
-          <label class="field">Category <span class="required-mark">*</span>
-            <select id="item-category" name="category" required>
-              <option value="Fabric">Fabric</option><option value="Thread">Thread</option><option value="Notions">Notions</option><option value="Interfacing">Interfacing</option><option value="Packaging">Packaging</option><option value="Other">Other</option>
-            </select>
-          </label>
-          <label class="field">Color / variant<input id="item-variant" name="variant" maxlength="50" placeholder="e.g. Natural"></label>
-          <label class="field">Quantity <span class="required-mark">*</span><input id="item-quantity" name="quantity" type="number" min="0" step="0.01" required placeholder="0"></label>
-          <label class="field">Unit <span class="required-mark">*</span>
-            <select id="item-unit" name="unit" required>
-              <option value="m">meters (m)</option><option value="yd">yards (yd)</option><option value="pcs">pieces (pcs)</option><option value="spools">spools</option><option value="rolls">rolls</option><option value="cones">cones</option><option value="kg">kilograms (kg)</option><option value="boxes">boxes</option>
-            </select>
-          </label>
-          <label class="field">Minimum stock<input id="item-minimum" name="minimum" type="number" min="0" step="0.01" placeholder="0"></label>
-          <label class="field">Unit cost (₱)<input id="item-cost" name="cost" type="number" min="0" step="0.01" placeholder="0.00"></label>
-          <label class="field field-wide">Storage location<input id="item-location" name="location" maxlength="50" placeholder="e.g. Shelf A · Bolt rack"></label>
-        </div>
-        <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit" id="save-item-button">Save material</button></div>
-      </form>
-    </dialog>
-
-    <dialog class="app-dialog adjustment-dialog" id="adjust-dialog" aria-labelledby="adjust-dialog-title">
-      <form id="adjust-form">
-        <div class="dialog-header">
-          <div><div class="eyebrow"><span class="eyebrow-line"></span> STOCK MOVEMENT</div><h2 id="adjust-dialog-title">Adjust stock</h2><p class="dialog-subtitle" id="adjust-item-name"></p></div>
-          <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
-        </div>
-        <input id="adjust-item-id" type="hidden">
-        <div class="adjustment-balance"><span>Available now</span><strong id="adjust-available">0</strong></div>
-        <div class="movement-switch" role="group" aria-label="Movement type">
-          <button class="movement-option active" type="button" data-movement="in">↑ Receive stock</button>
-          <button class="movement-option" type="button" data-movement="out">↓ Use stock</button>
-        </div>
-        <input id="adjust-direction" type="hidden" value="in">
-        <label class="field adjustment-quantity">Quantity <span class="required-mark">*</span><div class="quantity-input"><input id="adjust-quantity" type="number" min="0.01" step="0.01" required placeholder="0"><span id="adjust-unit"></span></div></label>
-        <label class="field">Note (optional)<input id="adjust-note" maxlength="80" placeholder="e.g. Restocked from supplier"></label>
-        <p class="form-error" id="adjust-error" role="alert" hidden></p>
-        <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit" id="adjust-submit">Record movement</button></div>
-      </form>
+    <dialog class="app-dialog pay-details-dialog" id="pay-details-dialog" aria-labelledby="pay-details-title">
+      <div class="dialog-header">
+        <div><div class="eyebrow"><span class="eyebrow-line"></span> PAYMENT DETAILS</div><h2 id="pay-details-title">Payment</h2><p class="dialog-subtitle" id="pay-details-subtitle"></p></div>
+        <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
+      </div>
+      <div id="pay-details-body"></div>
+      <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Close</button><button class="button button-primary" type="button" id="pay-details-edit">Edit payment</button></div>
     </dialog>
     <dialog class="app-dialog invoice-dialog" id="invoice-dialog" aria-labelledby="invoice-dialog-title">
       <form id="invoice-form">
@@ -654,8 +503,7 @@
         <div class="invoice-preview" id="invoice-preview"></div>
         <div class="form-grid">
           <label class="field field-wide">Invoice no. <span class="required-mark">*</span><input id="invoice-number" required maxlength="40"></label>
-          <label class="field">Invoice date <span class="required-mark">*</span><input id="invoice-date" type="date" required></label>
-          <label class="field">Due date <span class="required-mark">*</span><input id="invoice-due" type="date" required></label>
+          <label class="field field-wide">Invoice date <span class="required-mark">*</span><input id="invoice-date" type="date" required></label>
           <label class="field field-wide">Notes on the invoice (optional)<textarea id="invoice-notes" rows="2" maxlength="400" placeholder="e.g. 50% down payment received. Balance due upon delivery."></textarea></label>
         </div>
         <p class="form-error" id="invoice-error" role="alert" hidden></p>
@@ -836,24 +684,5 @@
     </dialog>
     <datalist id="wp-categories"></datalist>
     <div class="toast-region" id="toast-region" aria-live="polite" aria-atomic="true"></div>
-
-    <section class="ai-panel" id="ai-panel" hidden aria-label="Hugger AI guide">
-      <header class="ai-head">
-        <div><strong>Hugger AI</strong><small>Asks about using the system · English or Filipino</small></div>
-        <button class="ai-icon" type="button" id="ai-clear" title="Start a new conversation" aria-label="Start a new conversation"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v6h6"/><path d="M20 12a8 8 0 0 0-14.3-5L4 10M4 12a8 8 0 0 0 14.3 5"/></svg></button>
-        <button class="ai-icon" type="button" id="ai-close" title="Close" aria-label="Close Hugger AI">×</button>
-      </header>
-      <div class="ai-log" id="ai-log" aria-live="polite"></div>
-      <div class="ai-suggest" id="ai-suggest">
-        <button type="button">How do I add a walk-in customer?</button>
-        <button type="button">Paano i-record ang tela na ginamit?</button>
-        <button type="button">What should I follow up today?</button>
-      </div>
-      <form class="ai-form" id="ai-form">
-        <textarea id="ai-input" rows="1" maxlength="2000" placeholder="Ask how to do something..." aria-label="Ask Hugger AI"></textarea>
-        <button class="button button-primary" type="submit" id="ai-send" aria-label="Send">Send</button>
-      </form>
-      <p class="ai-note">AI can make mistakes. It only guides; it doesn't change your data.</p>
-    </section>
   </body>
 </html>

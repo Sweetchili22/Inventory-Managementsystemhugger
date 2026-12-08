@@ -402,7 +402,7 @@ async function orderToPeople() {
     size: ready ? ready.size : "", quantity: Math.max(1, itemCount(o)), unit, measurements,
     payment: o.payment === "gcash" ? "GCash" : "Cash", status: "Pending",
     amountDue: orderTotal(o), amountPaid: Number(o.amount_paid) || 0, gcashRef: "",
-    receiptNo: o.id, notes: items.map(itemLine).join("; ").slice(0, 140) || (o.kind === "quote" ? "Website quote request" : ""),
+    receiptNo: o.id, phone: o.phone || "", notes: items.map(itemLine).join("; ").slice(0, 140) || (o.kind === "quote" ? "Website quote request" : ""),
     createdAt: Date.now()
   });
   const app = H();

@@ -98,7 +98,7 @@ function normalizePerson(person) {
     payment: PAYMENT_METHODS.includes(person.payment) ? person.payment : "Cash",
     status: GARMENT_STATUSES.includes(person.status) ? person.status : "Pending",
     amountDue: money2(number(person.amountDue)), amountPaid: money2(number(person.amountPaid)),
-    gcashRef: String(person.gcashRef ?? ""), receiptNo: String(person.receiptNo ?? ""), notes: String(person.notes ?? ""),
+    gcashRef: String(person.gcashRef ?? ""), receiptNo: String(person.receiptNo ?? ""), phone: String(person.phone ?? ""), notes: String(person.notes ?? ""),
     createdAt: number(person.createdAt, Date.now())
   };
 }
@@ -260,7 +260,7 @@ const fromRows = {
   people: (rows) => rows.map((row) => normalizePerson({
     id: toText(row.id), clientId: toText(row.client_id), name: toText(row.name), course: row.course, size: row.size,
     quantity: row.quantity, unit: row.unit, measurements: row.measurements, payment: row.payment_method,
-    amountDue: row.amount_due, amountPaid: row.amount_paid, gcashRef: row.gcash_ref, receiptNo: row.receipt_no, notes: row.notes, createdAt: row.created_at,
+    amountDue: row.amount_due, amountPaid: row.amount_paid, gcashRef: row.gcash_ref, receiptNo: row.receipt_no, phone: row.phone, notes: row.notes, createdAt: row.created_at,
     status: row.status
   })).filter(isValidPerson)
 };
@@ -270,7 +270,7 @@ const toRows = {
   people: (person) => ({
     id: person.id, client_id: person.clientId || null, name: person.name, course: person.course, size: person.size,
     quantity: person.quantity, unit: person.unit, measurements: person.measurements, payment_method: person.payment,
-    amount_due: person.amountDue, amount_paid: person.amountPaid, gcash_ref: person.gcashRef, receipt_no: person.receiptNo, notes: person.notes, created_at: person.createdAt, status: person.status
+    amount_due: person.amountDue, amount_paid: person.amountPaid, gcash_ref: person.gcashRef, receipt_no: person.receiptNo, phone: person.phone, notes: person.notes, created_at: person.createdAt, status: person.status
   })
 };
 
@@ -873,7 +873,7 @@ function peopleStatsHtml(people, target, noTargetHint) {
 }
 
 // One table row for a person; the People tab adds a Client column.
-function personRow(person, withClient, withDetails = false) {
+function personRow(person, withClient, withDetails = true) {
   const owed = balanceOf(person);
   const payState = person.amountDue === 0 ? (person.amountPaid ? `Paid ${peso.format(person.amountPaid)}` : "No amount set")
     : owed === 0 ? `Paid ${peso.format(person.amountPaid)}` : `Balance ${peso.format(owed)}`;
@@ -882,7 +882,7 @@ function personRow(person, withClient, withDetails = false) {
   const qty = `<td class="to-make-cell"><strong>${numberFormat.format(person.quantity)}</strong> <small>pcs</small></td>`;
   const clientCell = `<td>${client ? `<a class="client-link client-link-small" href="${clientHref(client.id)}">${escapeHtml(client.name)}</a>` : '<span class="muted-dash">Unknown client</span>'}</td>`;
   return `<tr>
-    <td><div class="material-cell"><span class="material-swatch client-swatch">${escapeHtml(person.name.slice(0, 1).toUpperCase())}</span><span class="material-copy"><strong>${escapeHtml(person.name)}</strong><span>${escapeHtml(person.notes || "—")}</span></span></div></td>
+    <td><div class="material-cell"><span class="material-swatch client-swatch">${escapeHtml(person.name.slice(0, 1).toUpperCase())}</span><span class="material-copy"><strong>${escapeHtml(person.name)}</strong><span>${escapeHtml([isWalkIn(person) && person.phone ? `☎ ${person.phone}` : "", person.notes].filter(Boolean).join(" · ") || "—")}</span></span></div></td>
     ${withClient ? clientCell + qty + course : course + qty}
     <td>${withDetails
       // Walk-in: just Cash / GCash and a Details button (amounts are in the Details window)
@@ -916,6 +916,7 @@ function openPaymentDetails(person) {
     <div class="pay-progress" role="img" aria-label="${share}% paid"><i style="width:${share}%"></i></div>
     <p class="pay-progress-note">${due > 0 ? `${share}% paid${left > 0 ? ` · ${peso.format(left)} still to collect` : ""}` : "No amount due has been set for this order."}</p>
     <div class="pay-detail-list">
+      ${row("Phone", escapeHtml(person.phone))}
       ${row("Payment method", escapeHtml(person.payment))}
       ${person.payment === "GCash" ? row("GCash reference", escapeHtml(person.gcashRef || "Not recorded")) : ""}
       ${row("Receipt no.", escapeHtml(person.receiptNo || "Not recorded"))}
@@ -958,7 +959,7 @@ function renderPeoplePage() {
   const base = all.filter((person) => (courseFilter === "all" || person.course === courseFilter) &&
     (paymentFilter === "all" || person.payment === paymentFilter) &&
     (statusFilter === "all" || person.status === statusFilter) &&
-    (!query || [person.name, person.course, person.notes, person.gcashRef, person.receiptNo].join(" ").toLocaleLowerCase().includes(query)));
+    (!query || [person.name, person.phone, person.course, person.notes, person.gcashRef, person.receiptNo].join(" ").toLocaleLowerCase().includes(query)));
   const tab = PEOPLE_TABS.find((item) => item.id === activePeopleTab) || PEOPLE_TABS[0];
   $("#all-people-tabs").innerHTML = PEOPLE_TABS.map((item) =>
     `<button class="filter-tab${item === tab ? " active" : ""}" aria-pressed="${item === tab}" type="button" data-people-tab="${item.id}">${item.label} <span>${numberFormat.format(base.filter(item.test).length)}</span></button>`).join("");
@@ -1063,7 +1064,7 @@ function saleRow(sale) {
     ? `<span class="status-pill ${sale.status === "Prospect" ? "status-prospect" : sale.status === "Inactive" ? "status-inactive" : "status-in-stock"}">${escapeHtml(sale.status)}</span>`
     : statusPill(sale);
   const action = isClient
-    ? `<button class="row-action" type="button" data-invoice-client="${escapeHtml(sale.id)}" title="Create an invoice for ${escapeHtml(sale.name)}">Invoice</button><a class="row-action" href="${clientHref(sale.id)}" title="Open client">Open</a>`
+    ? `<button class="row-action" type="button" data-invoice-client="${escapeHtml(sale.id)}" title="Create a purchase order for ${escapeHtml(sale.name)}">PO</button><a class="row-action" href="${clientHref(sale.id)}" title="Open client">Open</a>`
     : `<button class="row-action edit-action" type="button" data-edit-person="${escapeHtml(sale.id)}" aria-label="Edit ${escapeHtml(sale.name)}" title="Edit walk-in"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>`;
   return `<tr>
     <td><div class="material-cell"><span class="material-swatch client-swatch">${escapeHtml(sale.name.slice(0, 1).toUpperCase())}</span><span class="material-copy">${nameHtml}<span>${kindPill}${sale.receiptNo ? ` <span class="receipt-no">Receipt #${escapeHtml(sale.receiptNo)}</span>` : ""}</span></span></div></td>
@@ -1319,7 +1320,7 @@ function renderClientPage() {
   }).sort((x, y) => x.name.localeCompare(y.name));
 
   lastShown.client = shown;
-  $("#people-body").innerHTML = shown.map((person) => personRow(person, false)).join("");
+  $("#people-body").innerHTML = shown.map((person) => personRow(person, false, true)).join("");
   $("#people-empty").hidden = !client || shown.length > 0 || mode === "connecting";
   $("#people-empty strong").textContent = people.length ? "Nobody matches these filters" : "No people yet";
   $("#people-count").textContent = shown.length === people.length ? plural(people.length, "person", "people")
@@ -1359,6 +1360,7 @@ function openPersonDialog(person) {
   $("#person-client").innerHTML = sortedClients.map((client) => `<option value="${escapeHtml(client.id)}">${escapeHtml(client.name)}</option>`).join("");
   $("#person-client").value = clientId;
   $("#person-client").closest("label").hidden = personWalkIn;
+  $("#person-phone-field").hidden = !personWalkIn;
   $("#person-client").required = !personWalkIn;
   updatePersonDialogClient();
   $("#person-id").value = person ? person.id : "";
@@ -1378,6 +1380,7 @@ function openPersonDialog(person) {
   $("#person-amount-paid").value = p.amountPaid || "";
   $("#person-gcash-ref").value = p.gcashRef;
   $("#person-receipt").value = p.receiptNo || "";
+  $("#person-phone").value = p.phone || "";
   $("#person-notes").value = p.notes;
   updatePaymentFields();
   elements.personDialog.showModal();
@@ -1410,7 +1413,8 @@ async function handlePersonSubmit(event) {
   const person = normalizePerson({
     id: existing?.id || newId("person"), clientId: client ? client.id : "", name, course: text("course"), size: existing?.size || "", quantity,
     unit: existing?.unit || "in", measurements: existing?.measurements || {}, payment, status, amountDue, amountPaid,
-    gcashRef: payment === "GCash" ? text("gcashRef") : "", receiptNo: text("receiptNo"), notes: text("notes"), createdAt: existing?.createdAt || Date.now()
+    gcashRef: payment === "GCash" ? text("gcashRef") : "", receiptNo: text("receiptNo"),
+    phone: personWalkIn ? text("phone") : existing?.phone || "", notes: text("notes"), createdAt: existing?.createdAt || Date.now()
   });
   state.people = replaceById(state.people, person);
   addActivity(!client ? (existing ? `Updated walk-in customer ${person.name}` : `Added walk-in customer ${person.name}`)
@@ -1702,7 +1706,7 @@ function peopleReport(people, { client = null, filterNote = "", walkIn = false }
   const pieces = people.reduce((sum, person) => sum + person.quantity, 0);
   const columns = [
     ...(withClient ? [{ header: "Client / business", width: 26, wrap: true }] : []),
-    { header: "Name", width: 24, bold: true }, { header: "Field / course", width: 20, wrap: true },
+    { header: "Name", width: 24, bold: true }, ...(walkIn ? [{ header: "Phone", width: 15 }] : []), { header: "Field / course", width: 20, wrap: true },
     { header: "Qty (pcs)", width: 9, format: XL.int }, { header: "Status", width: 13, align: "center" },
     { header: "Payment", width: 10, align: "center" }, { header: "Amount due", width: 13, format: XL.peso },
     { header: "Amount paid", width: 13, format: XL.peso }, { header: "Balance", width: 13, format: XL.peso, flag: (value) => value > 0 },
@@ -1710,7 +1714,7 @@ function peopleReport(people, { client = null, filterNote = "", walkIn = false }
   ];
   const rows = people.map((person) => [
     ...(withClient ? [clientNameOf(person.clientId) || "Walk-in"] : []),
-    person.name, person.course, person.quantity, person.status,
+    person.name, ...(walkIn ? [person.phone] : []), person.course, person.quantity, person.status,
     person.payment, person.amountDue, person.amountPaid, balanceOf(person), person.receiptNo, person.gcashRef, person.notes
   ]);
   const totals = columns.map(() => "");
@@ -1865,7 +1869,7 @@ function openInvoiceDialog(client) {
   const today = new Date();
   const initials = client.name.split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w)).map((w) => w[0].toUpperCase()).join("").slice(0, 4) || "CL";
   $("#invoice-client-name").textContent = client.name;
-  $("#invoice-number").value = `INV-${dateInput(today).replace(/-/g, "")}-${initials}`;
+  $("#invoice-number").value = `PO-${dateInput(today).replace(/-/g, "")}-${initials}`;
   $("#invoice-date").value = dateInput(today);
   $("#invoice-notes").value = "";
   $("#invoice-error").hidden = true;
@@ -1887,14 +1891,14 @@ async function handleInvoiceSubmit(event) {
   if (!window.ExcelJS) return fail("Excel export couldn't load. Check your internet connection and reload the page.");
   const number = $("#invoice-number").value.trim();
   const date = new Date(`${$("#invoice-date").value}T00:00:00`);
-  if (!number) return fail("Enter an invoice number.");
-  if (Number.isNaN(date.getTime())) return fail("Enter the invoice date.");
+  if (!number) return fail("Enter a PO number.");
+  if (Number.isNaN(date.getTime())) return fail("Enter the PO date.");
   const { items, people, clientPaid } = invoiceFor(client);
   const button = $("#invoice-submit");
   button.disabled = true;
   try {
     const workbook = new ExcelJS.Workbook();
-    describeWorkbook(workbook, `Invoice ${number} — ${client.name}`);
+    describeWorkbook(workbook, `Purchase Order ${number} — ${client.name}`);
     const images = await brandImages(workbook, await logoBase64());
     const { due } = addInvoiceSheet(workbook, images, {
       number, date,
@@ -1903,12 +1907,12 @@ async function handleInvoiceSubmit(event) {
     });
     const blob = new Blob([await workbook.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
     const saved = await saveFile(`${fileSlug(number)}-${fileSlug(client.name)}.xlsx`, blob);
-    if (!saved) return fail("The invoice file wasn't saved. Try again.");
+    if (!saved) return fail("The purchase order file wasn't saved. Try again.");
     $("#invoice-dialog").close();
-    showToast(`Invoice ${number} downloaded · balance due ${peso.format(due)}.`);
+    showToast(`Purchase order ${number} downloaded · balance due ${peso.format(due)}.`);
   } catch (err) {
-    console.error("Invoice export failed.", err);
-    fail("Couldn't create the invoice. Please try again.");
+    console.error("Purchase order export failed.", err);
+    fail("Couldn't create the purchase order. Please try again.");
   } finally {
     button.disabled = false;
   }

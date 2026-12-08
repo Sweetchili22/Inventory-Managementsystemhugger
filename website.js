@@ -169,21 +169,19 @@ function renderOrders() {
     (kind === "all" || o.kind === kind) &&
     (!q || [o.id, o.name, o.phone, o.email, o.org, ...(o.items || []).map((i) => i.name)].join(" ").toLowerCase().includes(q)));
 
+  // Clean list: order, customer, total, payment method, status and a Details button (everything else is in Details)
   $("#web-orders-body").innerHTML = list.map((o) => {
-    const items = o.items || [];
-    const first = items[0] ? itemLine(items[0]) : (o.kind === "quote" ? "Quote request" : "—");
     const total = orderTotal(o);
     const totalCell = total ? money(total) : '<span class="muted-dash">Quote</span>';
     const pay = o.kind === "quote" ? '<span class="muted-dash">—</span>'
-      : `<div class="pay-cell"><span class="pay-pill pay-${o.payment === "gcash" ? "gcash" : "cash"}" title="${esc(PAY_LABELS[o.payment] || "")}">${esc(PAY_SHORT[o.payment] || o.payment || "—")}</span><span class="${o.payment_status === "Paid" ? "settled" : orderBalance(o) > 0 ? "owed" : ""}">${esc(o.payment_status)}</span>${proofTag(o)}</div>`;
+      : `<div class="pay-cell pay-cell-compact"><span class="pay-pill pay-${o.payment === "gcash" ? "gcash" : "cash"}" title="${esc(PAY_LABELS[o.payment] || "")}">${esc(PAY_SHORT[o.payment] || o.payment || "—")}</span>${proofTag(o)}</div>`;
     return `<tr class="web-order-row${o.status === "New" ? " is-new" : ""}" data-open-order="${esc(o.id)}">
       <td><div class="material-copy"><strong>${esc(o.id)}</strong><span>${o.kind === "quote" ? "Quote request" : "Order"} · ${esc(fmtDate(o.created_at))}</span></div></td>
-      <td><div class="material-copy"><strong>${esc(o.name)}</strong><span>${esc([o.phone, o.org].filter(Boolean).join(" · ") || "—")}</span></div></td>
-      <td><div class="material-copy"><strong>${esc(first)}</strong><span>${items.length > 1 ? `+${items.length - 1} more · ` : ""}${num(itemCount(o))} pcs${o.delivery === "delivery" ? " · Delivery" : " · Pickup"}</span></div></td>
+      <td><div class="material-copy"><strong>${esc(o.name)}</strong><span>${esc(o.phone || "—")}</span></div></td>
       <td class="num">${totalCell}</td>
       <td>${pay}</td>
       <td><span class="web-status ${statusClass(o.status)}">${esc(o.status)}</span></td>
-      <td><div class="row-actions"><button class="row-action" type="button" data-open-order="${esc(o.id)}">Open</button></div></td>
+      <td><div class="row-actions"><button class="pay-details-button web-details-button" type="button" data-open-order="${esc(o.id)}" aria-label="Details of ${esc(o.id)}">Details</button></div></td>
     </tr>`;
   }).join("");
   $("#web-orders-empty").hidden = list.length > 0;

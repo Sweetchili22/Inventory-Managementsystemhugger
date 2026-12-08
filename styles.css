@@ -988,11 +988,13 @@ body { background: var(--canvas); }
 }
 /* Website page: adjust the app's global table rules */
 .nav-link .nav-count.nav-count-alert, .nav-link.active .nav-count.nav-count-alert { background: var(--red); color: #fff; }
+.web-orders-table th:nth-child(4), .web-orders-table td:nth-child(4),
 .web-orders-table th:nth-child(5), .web-orders-table td:nth-child(5),
 .web-products-table th:nth-child(4), .web-products-table td:nth-child(4),
 .web-products-table th:nth-child(5), .web-products-table td:nth-child(5) { text-align: left; }
 .web-products-table th:nth-child(3), .web-products-table td:nth-child(3) { text-align: right; }
-.web-orders-table td:nth-child(3) .material-copy strong { display: block; max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+.web-orders-table th:nth-child(3), .web-orders-table td:nth-child(3) { text-align: right; }
+.web-orders-table th:last-child, .web-orders-table td:last-child { text-align: right; }
 .web-orders-table .material-copy { min-width: 0; }
 .web-items { min-width: 0; }
 .web-items th { height: auto; }

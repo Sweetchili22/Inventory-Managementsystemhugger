@@ -30,11 +30,13 @@ if (!password) {
   process.exit(1);
 }
 
-const sql = await readFile(new URL("./schema.sql", import.meta.url), "utf8");
-
 // Staff account for the PIN screen (email comes from supabase-config.js).
 const config = await readFile(new URL("../supabase-config.js", import.meta.url), "utf8");
 const staffEmail = config.match(/HUGGER_STAFF_EMAIL\s*=\s*"([^"]+)"/)?.[1];
+// Only this account may use the data: put its email into the database's staff check.
+const sqlLiteral = (text) => `'${String(text).replace(/'/g, "''")}'`;
+const sql = (await readFile(new URL("./schema.sql", import.meta.url), "utf8"))
+  .replace("= 'staff@hugger.example' $$", () => `= ${sqlLiteral(staffEmail || "staff@hugger.example")} $$`);
 const staffPin = (process.env.HUGGER_STAFF_PIN ?? await askHidden("Staff PIN, 6 digits (Enter to keep the current one): ")).trim();
 if (staffPin && !/^\d{6}$/.test(staffPin)) {
   console.error("The staff PIN must be exactly 6 digits. Nothing was changed.");

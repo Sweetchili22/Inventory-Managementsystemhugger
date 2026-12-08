@@ -36,6 +36,15 @@ alter table items enable row level security;
 alter table clients enable row level security;
 alter table activity enable row level security;
 
+-- Only the staff account (the PIN) may use the data. Any other signed-in user gets nothing,
+-- even if sign-ups are ever switched on. The email must match HUGGER_STAFF_EMAIL in
+-- supabase-config.js (npm run db:setup fills it in from there).
+create or replace function public.is_staff() returns boolean
+  language sql stable
+  as $$ select coalesce(auth.jwt() ->> 'email', '') = 'staff@hugger.example' $$;
+revoke all on function public.is_staff() from public;
+grant execute on function public.is_staff() to authenticated, anon;
+
 -- Let the app's publishable key use these tables (newer projects don't grant this automatically).
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on items, clients, activity to authenticated;
@@ -48,9 +57,9 @@ drop policy if exists "staff full access" on activity;
 drop policy if exists "app full access" on items;
 drop policy if exists "app full access" on clients;
 drop policy if exists "app full access" on activity;
-create policy "app full access" on items for all to authenticated using (true) with check (true);
-create policy "app full access" on clients for all to authenticated using (true) with check (true);
-create policy "app full access" on activity for all to authenticated using (true) with check (true);
+create policy "app full access" on items for all to authenticated using (public.is_staff()) with check (public.is_staff());
+create policy "app full access" on clients for all to authenticated using (public.is_staff()) with check (public.is_staff());
+create policy "app full access" on activity for all to authenticated using (public.is_staff()) with check (public.is_staff());
 
 -- Live updates between staff screens (skipped quietly if already set up).
 do $$
@@ -110,7 +119,7 @@ alter table people enable row level security;
 grant select, insert, update, delete on people to authenticated;
 revoke all on people from anon;
 drop policy if exists "app full access" on people;
-create policy "app full access" on people for all to authenticated using (true) with check (true);
+create policy "app full access" on people for all to authenticated using (public.is_staff()) with check (public.is_staff());
 do $$ begin
   alter publication supabase_realtime add table people;
 exception when others then raise notice 'Realtime not added for people: %', sqlerrm;

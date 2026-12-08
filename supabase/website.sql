@@ -51,7 +51,7 @@ drop policy if exists "staff full access" on web_orders;
 create policy "website can send orders" on web_orders for insert to anon
   with check (status = 'New' and payment_status = 'Unpaid' and amount_paid = 0
               and final_total is null and admin_notes = '' and person_id = '');
-create policy "staff full access" on web_orders for all to authenticated using (true) with check (true);
+create policy "staff full access" on web_orders for all to authenticated using (public.is_staff()) with check (public.is_staff());
 
 create table if not exists web_products (
   id text primary key,
@@ -80,7 +80,7 @@ grant select, insert, update, delete on web_products to authenticated;
 drop policy if exists "website reads visible products" on web_products;
 drop policy if exists "staff full access" on web_products;
 create policy "website reads visible products" on web_products for select to anon using (visible);
-create policy "staff full access" on web_products for all to authenticated using (true) with check (true);
+create policy "staff full access" on web_products for all to authenticated using (public.is_staff()) with check (public.is_staff());
 
 -- Live updates in the management system.
 do $$
@@ -101,9 +101,9 @@ insert into storage.buckets (id, name, public) values ('product-images', 'produc
 drop policy if exists "staff upload product images" on storage.objects;
 drop policy if exists "staff update product images" on storage.objects;
 drop policy if exists "staff delete product images" on storage.objects;
-create policy "staff upload product images" on storage.objects for insert to authenticated with check (bucket_id = 'product-images');
-create policy "staff update product images" on storage.objects for update to authenticated using (bucket_id = 'product-images');
-create policy "staff delete product images" on storage.objects for delete to authenticated using (bucket_id = 'product-images');
+create policy "staff upload product images" on storage.objects for insert to authenticated with check (bucket_id = 'product-images' and public.is_staff());
+create policy "staff update product images" on storage.objects for update to authenticated using (bucket_id = 'product-images' and public.is_staff());
+create policy "staff delete product images" on storage.objects for delete to authenticated using (bucket_id = 'product-images' and public.is_staff());
 
 -- Starting catalogue (copied from the website). Edit it in the management system → Website → Products.
 insert into web_products (id, collection, category, name, price, unit, note, image, sizes, sold_out, custom, measure, visible, featured, created_at) values
@@ -164,7 +164,7 @@ drop policy if exists "website can send payment proof" on web_payments;
 drop policy if exists "staff full access" on web_payments;
 create policy "website can send payment proof" on web_payments for insert to anon
   with check (checked = false and (reference <> '' or proof_path <> ''));
-create policy "staff full access" on web_payments for all to authenticated using (true) with check (true);
+create policy "staff full access" on web_payments for all to authenticated using (public.is_staff()) with check (public.is_staff());
 
 do $$ begin
   alter publication supabase_realtime add table web_payments;
@@ -181,7 +181,7 @@ drop policy if exists "staff read payment proofs" on storage.objects;
 drop policy if exists "staff delete payment proofs" on storage.objects;
 create policy "website uploads payment proofs" on storage.objects for insert to anon, authenticated
   with check (bucket_id = 'payment-proofs');
-create policy "staff read payment proofs" on storage.objects for select to authenticated using (bucket_id = 'payment-proofs');
-create policy "staff delete payment proofs" on storage.objects for delete to authenticated using (bucket_id = 'payment-proofs');
+create policy "staff read payment proofs" on storage.objects for select to authenticated using (bucket_id = 'payment-proofs' and public.is_staff());
+create policy "staff delete payment proofs" on storage.objects for delete to authenticated using (bucket_id = 'payment-proofs' and public.is_staff());
 
 notify pgrst, 'reload schema';

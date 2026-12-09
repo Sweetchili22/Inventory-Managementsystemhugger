@@ -483,6 +483,7 @@ function updateStats() {
   const owed = state.people.reduce((sum, person) => sum + balanceOf(person), 0);
   $("#stat-collected").textContent = currency.format(collected);
   $("#stat-owed").textContent = currency.format(owed);
+  $("#stat-owed").classList.toggle("is-owed", owed > 0);   // red only when money is owed
   $("#stat-clients").textContent = numberFormat.format(active.length);
   $("#stat-clients-foot").textContent = active.length
     ? `${hospitals} ${hospitals === 1 ? "hospital" : "hospitals"} · ${schools} ${schools === 1 ? "school" : "schools"} · ${active.length - hospitals - schools} other`
@@ -558,7 +559,8 @@ function renderActivity() {
   const icons = { out: "↓", add: "+", client: "◉" };
   elements.activityList.innerHTML = entries.length ? entries.map((entry) => {
     const klass = entry.type === "out" ? "out" : entry.type === "add" || entry.type === "client" ? "add" : "";
-    return `<div class="activity-entry"><span class="activity-icon ${klass}" aria-hidden="true">${icons[entry.type] || "↑"}</span><div class="activity-copy">${escapeHtml(entry.text)}</div><time class="activity-time" datetime="${new Date(entry.at).toISOString()}">${formatTime(entry.at)}</time></div>`;
+    const action = /^(Removed|Deleted)/.test(entry.text) ? "act-remove" : /^(Updated|Website)/.test(entry.text) ? "act-update" : "act-add";
+    return `<div class="activity-entry"><span class="activity-icon ${klass} ${action}" aria-hidden="true">${icons[entry.type] || "↑"}</span><div class="activity-copy">${escapeHtml(entry.text)}</div><time class="activity-time" datetime="${new Date(entry.at).toISOString()}">${formatTime(entry.at)}</time></div>`;
   }).join("") : '<div class="activity-empty">Your client and walk-in updates will show up here.</div>';
 }
 
@@ -689,7 +691,7 @@ function renderRecentPeople() {
       : owed === 0 ? '<span class="state-pill state-paid">Paid</span>'
       : `<span class="state-pill state-owed">${peso.format(owed)} due</span>`;
     return `<a class="person-line" href="${client ? clientHref(client.id) : "#people"}">
-      <span class="avatar-chip">${escapeHtml(initials(person.name))}</span>
+      <span class="avatar-chip avatar-pay-${owed > 0 ? "owed" : person.amountDue || person.amountPaid ? "paid" : "none"}">${escapeHtml(initials(person.name))}</span>
       <span class="person-main"><strong>${escapeHtml(person.name)}</strong><small>${escapeHtml(person.course || "—")}</small></span>
       <span class="person-client">${escapeHtml(client ? client.name : "Walk-in")}</span>
       <span class="person-pay">${statusPill(person)} <small>${escapeHtml(person.payment)} · ${numberFormat.format(person.quantity)} pcs</small></span>

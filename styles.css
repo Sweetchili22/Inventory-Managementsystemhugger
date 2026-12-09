@@ -1136,3 +1136,124 @@ th.th-action { text-align: right !important; }
 .th-add-button:hover { background: #2c2c2a; }
 .th-add-button:focus-visible { outline: 2px solid var(--ink, #141414); outline-offset: 2px; }
 .th-add-button[hidden] { display: none; }
+
+/* ===== Overview: everything centered, colors from the system's palette =====
+   black = main buttons/cards · green = collected/paid · red = still owed · blue = sales · amber = pending */
+[data-view="overview"] { --ov-green: #2b8a4e; --ov-green-soft: #e6f3ea; --ov-red: #b3261e; --ov-red-soft: #fbeceb; --ov-blue: #3d6fd1; --ov-blue-soft: #e8effc; --ov-amber-soft: #fdf1dc; }
+
+/* Payments card */
+[data-view="overview"] .hero-top { text-align: center; }
+[data-view="overview"] .hero-value { color: #7ee2a8; }
+[data-view="overview"] .hero-foot { align-items: center; flex-direction: column; gap: 10px; justify-content: center; padding: 14px 16px; text-align: center; }
+[data-view="overview"] .hero-foot strong { color: var(--ov-green); font-size: 17px; }
+[data-view="overview"] .hero-foot strong.is-owed { color: var(--ov-red); }
+
+/* Sales card */
+[data-view="overview"] .mini-card { border-top: 4px solid var(--ov-blue); text-align: center; }
+[data-view="overview"] .mini-card .card-head { justify-content: center; position: relative; }
+[data-view="overview"] .card-head .card-more { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
+[data-view="overview"] .mini-value { justify-content: center; }
+[data-view="overview"] .mini-value > span { color: var(--ov-blue); }
+[data-view="overview"] #stat-week-collected { color: var(--ov-green); }
+[data-view="overview"] .mini-bar span { background: var(--ov-blue); }
+[data-view="overview"] .mini-bar:last-child span { background: #1f4fb8; }
+[data-view="overview"] .mini-bars { justify-items: center; }
+[data-view="overview"] .mini-empty { text-align: center; }
+
+/* Card headings centered (the "View all" / "···" links stay on the right) */
+[data-view="overview"] .list-card .card-head, [data-view="overview"] .team-card .card-head { justify-content: center; position: relative; }
+[data-view="overview"] .list-card .card-head .view-all { position: absolute; right: 0; top: 50%; transform: translateY(-50%); }
+[data-view="overview"] .list-card { border-top: 4px solid var(--ov-green); }
+[data-view="overview"] .team-card { border-top: 4px solid var(--ink); }
+[data-view="overview"] .team-foot { text-align: center; }
+[data-view="overview"] .list-empty { text-align: center; }
+
+/* Latest people: avatar shows payment state */
+[data-view="overview"] .avatar-chip.avatar-pay-paid { background: var(--ov-green-soft); color: var(--ov-green); }
+[data-view="overview"] .avatar-chip.avatar-pay-owed { background: var(--ov-red-soft); color: var(--ov-red); }
+[data-view="overview"] .avatar-chip.avatar-pay-none { background: var(--ov-amber-soft); color: #8a5a00; }
+
+/* Recent activity */
+[data-view="overview"] .activity-heading { justify-content: center; text-align: center; }
+[data-view="overview"] .activity-card { border-top: 4px solid var(--ov-amber, #e0a23c); }
+[data-view="overview"] .activity-empty { text-align: center; }
+[data-view="overview"] .activity-icon.act-add { background: var(--ov-green-soft); box-shadow: none; color: var(--ov-green); }
+[data-view="overview"] .activity-icon.act-update { background: var(--ov-blue-soft); box-shadow: none; color: var(--ov-blue); }
+[data-view="overview"] .activity-icon.act-remove { background: var(--ov-red-soft); box-shadow: none; color: var(--ov-red); }
+
+/* Calendar */
+[data-view="overview"] .calendar-card { border-top: 4px solid var(--ink); }
+[data-view="overview"] .cal-day.busy::after, [data-view="overview"] .cal-key i { background: var(--ov-green); }
+[data-view="overview"] .cal-key { justify-content: center; margin-left: 0; }
+
+/* Clients chart */
+[data-view="overview"] .chart-card { border-top: 4px solid var(--ov-green); }
+[data-view="overview"] .chart-head { align-items: center; flex-direction: column; text-align: center; }
+[data-view="overview"] .chart-legend { justify-content: center; }
+[data-view="overview"] .chart-table summary { list-style-position: inside; text-align: center; }
+/* Latest people on phones: avatar | name with status & payment under it | amount pill */
+@media (max-width: 640px) {
+  .person-line { grid-template-columns: 40px minmax(0, 1fr) auto; row-gap: 4px; }
+  .person-line .avatar-chip { grid-row: 1 / span 2; }
+  .person-line .person-main { grid-column: 2; grid-row: 1; }
+  .person-line .person-pay { display: block; grid-column: 2; grid-row: 2; }
+  .person-line .state-pill { grid-column: 3; grid-row: 1 / span 2; align-self: center; justify-self: end; }
+}
+
+/* ===== Overview: landscape layout =====
+   Row 1: Payments · Sales · Calendar · Active clients   Row 2: Latest people · Recent activity */
+[data-view="overview"] .dash-main, [data-view="overview"] .dash-top, [data-view="overview"] .dash-side { display: contents; }
+[data-view="overview"] .dash-grid {
+  align-items: stretch;
+  grid-template-areas: "pay sales cal clients" "people people activity activity";
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+[data-view="overview"] .hero-card { grid-area: pay; }
+[data-view="overview"] .mini-card { grid-area: sales; }
+[data-view="overview"] .calendar-card { grid-area: cal; }
+[data-view="overview"] .team-card { grid-area: clients; }
+[data-view="overview"] .list-card { align-self: start; grid-area: people; }
+[data-view="overview"] .activity-inline { align-self: start; grid-area: activity; }
+[data-view="overview"] .hero-card, [data-view="overview"] .mini-card, [data-view="overview"] .calendar-card, [data-view="overview"] .team-card { min-width: 0; }
+[data-view="overview"] .hero-value { font-size: clamp(26px, 2.4vw, 40px); }
+[data-view="overview"] .mini-value > span { font-size: clamp(26px, 2.4vw, 40px); }
+/* Calendar fits a quarter-width card */
+[data-view="overview"] .calendar-card .cal-grid { gap: 2px; }
+[data-view="overview"] .calendar-card .cal-day, [data-view="overview"] .calendar-card .cal-dow { font-size: 12px; }
+[data-view="overview"] .calendar-card .cal-head strong { font-size: 14px; }
+/* Activity heading sits like a card title */
+[data-view="overview"] .activity-inline .activity-heading { margin-bottom: 10px; margin-top: 0; }
+/* Latest people in a half-width card: hide the client column, keep status & payment */
+[data-view="overview"] .list-card .person-line { grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, 1.2fr) auto; }
+[data-view="overview"] .list-card .person-client { display: none; }
+
+/* Medium screens: two cards per row */
+@media (max-width: 1180px) {
+  [data-view="overview"] .dash-grid {
+    grid-template-areas: "pay sales" "cal clients" "people people" "activity activity";
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-view="overview"] .list-card .person-line { grid-template-columns: 40px minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, 1fr) auto; }
+  [data-view="overview"] .list-card .person-client { display: block; }
+}
+/* Phones: one card per row */
+@media (max-width: 640px) {
+  [data-view="overview"] .dash-grid {
+    grid-template-areas: "pay" "sales" "people" "activity" "cal" "clients";
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-view="overview"] .list-card .person-line { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  [data-view="overview"] .list-card .person-client { display: none; }
+}
+/* Landscape: compact calendar, card contents centered vertically */
+[data-view="overview"] .calendar-card .cal-day { height: 26px; width: 26px; }
+[data-view="overview"] .calendar-card .cal-head { margin-bottom: 6px; }
+[data-view="overview"] .calendar-card .cal-head strong { white-space: nowrap; }
+[data-view="overview"] .calendar-card .cal-dow { font-size: 11px; }
+[data-view="overview"] .calendar-card .cal-key { margin-top: 4px; }
+[data-view="overview"] .hero-top { display: flex; flex-direction: column; justify-content: center; }
+[data-view="overview"] .mini-card { justify-content: center; }
+[data-view="overview"] .mini-card .mini-bars { flex: 0 1 auto; min-height: 110px; }
+[data-view="overview"] .calendar-card .cal-today { font-size: 11px; padding: 3px 9px; }
+[data-view="overview"] .calendar-card .cal-nav { height: 24px; width: 24px; }
+[data-view="overview"] .calendar-card .cal-head { gap: 2px; }

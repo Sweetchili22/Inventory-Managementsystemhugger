@@ -534,6 +534,7 @@ function renderClients() {
     </tr>`;
   }).join("");
   elements.clientsEmpty.hidden = clients.length > 0 || mode === "connecting";
+  $("#clients-add-row").hidden = state.clients.length === 0;   // the empty state has its own Add button
   $("#clients-count").textContent = mode === "connecting" ? "Loading clients…" : clients.length === state.clients.length
     ? `Showing ${numberFormat.format(clients.length)} ${clients.length === 1 ? "client" : "clients"}`
     : `Showing ${numberFormat.format(clients.length)} of ${numberFormat.format(state.clients.length)} clients`;
@@ -967,6 +968,7 @@ function renderPeoplePage() {
   lastShown.people = shown;
   $("#all-people-body").innerHTML = shown.map((person) => personRow(person, false, true)).join("");
   $("#all-people-empty").hidden = shown.length > 0 || mode === "connecting";
+  $("#walkins-add-row").hidden = all.length === 0;
   $("#all-people-empty-title").textContent = all.length ? "Nobody matches these filters" : "No walk-in customers yet";
   $("#all-people-empty-text").textContent = all.length ? "Try another tab, course or status."
     : "Add customers who walk in on their own. Orders for schools, hospitals and other clients go on each client's page.";
@@ -1322,6 +1324,7 @@ function renderClientPage() {
   lastShown.client = shown;
   $("#people-body").innerHTML = shown.map((person) => personRow(person, false, true)).join("");
   $("#people-empty").hidden = !client || shown.length > 0 || mode === "connecting";
+  $("#people-add-row").hidden = !client || people.length === 0;
   $("#people-empty strong").textContent = people.length ? "Nobody matches these filters" : "No people yet";
   $("#people-count").textContent = shown.length === people.length ? plural(people.length, "person", "people")
     : `${plural(shown.length, "person", "people")} of ${numberFormat.format(people.length)}`;

@@ -10,13 +10,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=20261208g">
+    <link rel="stylesheet" href="styles.css?v=20261209e">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js" integrity="sha512-dlPw+ytv/6JyepmelABrgeYgHI0O+frEwgfnPdXDTOIZz+eDgfW07QXG02/O8COfivBdGNINy+Vex+lYmJ5rxw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="supabase-config.js?v=20261208g"></script>
-    <script src="excel-report.js?v=20261208g" defer></script>
-    <script src="app.js?v=20261208g" defer></script>
-    <script src="website.js?v=20261208g" defer></script>
+    <script src="supabase-config.js?v=20261209e"></script>
+    <script src="excel-report.js?v=20261209e" defer></script>
+    <script src="app.js?v=20261209e" defer></script>
+    <script src="website.js?v=20261209e" defer></script>
   </head>
   <body>
     <div class="splash" id="splash" role="status" aria-label="Loading your workroom">
@@ -92,11 +92,6 @@
               <button class="button button-quiet" type="button" id="namelist-current-client" data-views="client" title="Download the list of names to give to this client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg> Export name list</button>
               <button class="button button-quiet" type="button" id="invoice-current-client" data-views="client" title="Make an Excel purchase order for this client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg> Create purchase order</button>
               <button class="button button-quiet" type="button" id="edit-current-client" data-views="client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> Edit client</button>
-              <button class="button button-primary" type="button" data-open-person data-views="client"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add person</button>
-              <button class="button button-primary" type="button" data-open-person data-views="people"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add walk-in</button>
-              <button class="button button-primary" type="button" data-open-client data-views="clients">
-                <svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add client
-              </button>
             </div>
           </section>
 
@@ -192,7 +187,11 @@
                       <th scope="col">CONTACT</th>
                       <th scope="col">PHONE / EMAIL</th>
                       <th scope="col">STATUS</th>
-                      <th scope="col"><span class="sr-only">Actions</span></th>
+                      <th scope="col" class="th-action"><span class="sr-only">Actions</span>
+                        <button class="th-add-button" type="button" id="clients-add-row" data-open-client>
+                          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add client
+                        </button>
+                      </th>
                     </tr>
                   </thead>
                   <tbody id="clients-body"></tbody>
@@ -246,7 +245,11 @@
                       <th scope="col">QTY</th>
                       <th scope="col">PAYMENT</th>
                       <th scope="col">STATUS</th>
-                      <th scope="col"><span class="sr-only">Actions</span></th>
+                      <th scope="col" class="th-action"><span class="sr-only">Actions</span>
+                        <button class="th-add-button" type="button" id="people-add-row" data-open-person>
+                          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add person
+                        </button>
+                      </th>
                     </tr>
                   </thead>
                   <tbody id="people-body"></tbody>
@@ -300,7 +303,11 @@
                       <th scope="col">QTY</th>
                       <th scope="col">PAYMENT</th>
                       <th scope="col">STATUS</th>
-                      <th scope="col"><span class="sr-only">Actions</span></th>
+                      <th scope="col" class="th-action"><span class="sr-only">Actions</span>
+                        <button class="th-add-button" type="button" id="walkins-add-row" data-open-person>
+                          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg> Add walk-in
+                        </button>
+                      </th>
                     </tr>
                   </thead>
                   <tbody id="all-people-body"></tbody>

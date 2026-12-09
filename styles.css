@@ -1129,3 +1129,10 @@ body { background: var(--canvas); }
 .pay-detail-row strong { color: var(--ink, #141414); font-weight: 600; overflow-wrap: anywhere; text-align: right; }
 .pay-cell-compact { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
 .pay-cell-compact .pay-details-button { margin-top: 0; }
+
+/* "+ Add client" button in the clients table header row */
+th.th-action { text-align: right !important; }
+.th-add-button { align-items: center; background: var(--ink, #141414); border: 0; border-radius: 999px; color: #fff; cursor: pointer; display: inline-flex; font: inherit; font-size: 12px; font-weight: 600; gap: 6px; letter-spacing: 0; padding: 7px 14px; text-transform: none; white-space: nowrap; }
+.th-add-button:hover { background: #2c2c2a; }
+.th-add-button:focus-visible { outline: 2px solid var(--ink, #141414); outline-offset: 2px; }
+.th-add-button[hidden] { display: none; }

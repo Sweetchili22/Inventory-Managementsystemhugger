@@ -207,20 +207,143 @@ const writers = {
     upsert: upsertWithStatusFallback,
     update: (table, id, patch) => supabaseCall(sb.from(table).update(patch).eq("id", id)),
     remove: (table, id) => supabaseCall(sb.from(table).delete().eq("id", id)),
-    activity: () => {
-      const { text, type, at } = state.activity[0];
+    activity: (entry = state.activity[0]) => {
+      const { text, type, at } = entry;
       return supabaseCall(sb.from("activity").insert({ text, type, at }));
     }
   }
 };
 
+// ---- Offline: a copy of the data on this device, plus an outbox of changes still to send ----
+const OFFLINE_DATA_KEY = "hugger-offline-data-v1";
+const OUTBOX_KEY = "hugger-outbox-v1";
+const REFUSED_KEY = "hugger-outbox-refused-v1";
+let hasSession = false;   // signed in to Supabase (needed to send changes)
+let appStarted = false;   // data is showing (online or from the offline copy)
+let outbox = readJson(OUTBOX_KEY, []);
+if (!Array.isArray(outbox)) outbox = [];
+
+function readJson(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key) ?? "null") ?? fallback; } catch { return fallback; }
+}
+const isOnline = () => navigator.onLine !== false;
+const isNetworkError = (error) => !isOnline() ||
+  /failed to fetch|networkerror|load failed|network request failed|fetch failed|err_internet|aborted/i.test(String(error?.message ?? error ?? ""));
+const isAuthError = (error) => /jwt|token|PGRST30|401/i.test(`${error?.status ?? ""} ${error?.message ?? ""}`);
+
+function saveOfflineCopy() {
+  if (mode !== "supabase") return;
+  try {
+    localStorage.setItem(OFFLINE_DATA_KEY, JSON.stringify({ savedAt: Date.now(), clients: state.clients, people: state.people, activity: state.activity }));
+  } catch (error) {
+    console.warn("Couldn't keep an offline copy.", error);
+  }
+}
+function loadOfflineCopy() {
+  const saved = readJson(OFFLINE_DATA_KEY, null);
+  if (!saved || !Array.isArray(saved.clients)) return false;
+  state.clients = saved.clients.filter(isValidClient).map(withQuantity);
+  state.people = Array.isArray(saved.people) ? saved.people.filter(isValidPerson).map(normalizePerson) : [];
+  state.activity = Array.isArray(saved.activity) ? saved.activity.filter(isValidEntry).slice(0, ACTIVITY_LIMIT) : [];
+  offlineCopyTime = Number(saved.savedAt) || 0;
+  return true;
+}
+let offlineCopyTime = 0;
+
+function writeOutbox() {
+  try {
+    localStorage.setItem(OUTBOX_KEY, JSON.stringify(outbox));
+  } catch (error) {
+    console.error("Couldn't save the offline outbox.", error);
+    showToast("This device is out of storage, so offline changes may be lost. Reconnect to the internet soon.");
+  }
+}
+let offlineToastShown = false;
+function addToOutbox(ops) {
+  outbox.push(...ops.map((op) => ({ ...op, queuedAt: Date.now() })));
+  writeOutbox();
+  if (!offlineToastShown) {
+    offlineToastShown = true;
+    showToast("Saved on this device. It will sync automatically when the internet is back.");
+  }
+  updateConnectionUi();
+}
+
+function sendOp(op) {
+  const writer = writers.supabase;
+  if (op.op === "upsert") return writer.upsert(op.table, op.record);
+  if (op.op === "update") return writer.update(op.table, op.id, op.patch);
+  if (op.op === "remove") return writer.remove(op.table, op.id);
+  if (op.op === "activity") return op.entry ? writer.activity(op.entry) : Promise.resolve();
+  return Promise.resolve();
+}
+
+// Sends the outbox in order. Stops (and keeps the rest) if the internet drops or the sign-in expired.
+let syncing = false;
+async function syncOutbox() {
+  if (syncing || !outbox.length || !hasSession || !isOnline()) return outbox.length === 0;
+  syncing = true;
+  const total = outbox.length;
+  let refused = 0;
+  updateConnectionUi();
+  try {
+    while (outbox.length) {
+      try {
+        await queueWrite(() => sendOp(outbox[0]));
+      } catch (error) {
+        if (isNetworkError(error)) break;
+        if (isAuthError(error)) { hasSession = false; break; }
+        // The server refused this change for good (e.g. bad data): set it aside, don't block the rest.
+        console.error("A saved offline change was refused.", outbox[0], error);
+        const kept = readJson(REFUSED_KEY, []);
+        try { localStorage.setItem(REFUSED_KEY, JSON.stringify([...kept, { ...outbox[0], error: error?.message || String(error) }].slice(-200))); } catch {}
+        refused++;
+      }
+      outbox.shift();
+      writeOutbox();
+    }
+  } finally {
+    syncing = false;
+  }
+  const sent = total - outbox.length - refused;
+  if (!outbox.length) {
+    offlineToastShown = false;
+    if (sent) showToast(`Back online · ${sent} offline change${sent === 1 ? "" : "s"} synced.`);
+  }
+  if (refused) showToast(`${refused} offline change${refused === 1 ? " was" : "s were"} refused by the server and not saved online.`);
+  updateConnectionUi();
+  return outbox.length === 0;
+}
+
 // Saves the current change plus its newest activity entry.
+// Supabase: sent right away when online; otherwise kept in the outbox and sent later (auto-save offline).
 async function persist(ops) {
   if (mode === "local") return saveLocalState();
   const writer = writers[mode];
   if (!writer) {
     showToast("Still connecting to your saved data. Try again in a moment.");
     return false;
+  }
+  if (mode === "supabase") {
+    const pending = [...ops, { op: "activity", entry: state.activity[0] }];
+    saveOfflineCopy();
+    if (outbox.length || !hasSession || !isOnline()) {
+      addToOutbox(pending);
+      if (hasSession && isOnline()) syncOutbox();
+      return true;
+    }
+    for (let index = 0; index < pending.length; index++) {
+      try {
+        await queueWrite(() => sendOp(pending[index]));
+      } catch (error) {
+        if (isNetworkError(error)) {
+          addToOutbox(pending.slice(index));
+          return true;
+        }
+        return saveFailed(error);
+      }
+    }
+    return true;
   }
   try {
     for (const op of ops) {
@@ -231,17 +354,21 @@ async function persist(ops) {
     await queueWrite(writer.activity);
     return true;
   } catch (error) {
-    console.error("Could not save change.", error);
-    const code = error?.code;
-    showToast(code === "invalid_argument" ? "You have view-only access, so this change wasn't saved."
-      : code === "quota_exceeded" ? "Storage is full. Remove some old records and try again."
-      : error?.status === "42501" ? "Your account isn't allowed to change this data."
-      : code === "supabase" && /client_id/.test(error.message || "") ? "Walk-in customers need a one-time database update: run npm run db:setup, then try again."
-      : code === "supabase" ? `Supabase couldn't save this change: ${error.message}`
-      : "Couldn't save this change. Check your connection and try again.");
-    if (mode === "supabase") refreshAll();
-    return false;
+    return saveFailed(error);
   }
+}
+
+function saveFailed(error) {
+  console.error("Could not save change.", error);
+  const code = error?.code;
+  showToast(code === "invalid_argument" ? "You have view-only access, so this change wasn't saved."
+    : code === "quota_exceeded" ? "Storage is full. Remove some old records and try again."
+    : error?.status === "42501" ? "Your account isn't allowed to change this data."
+    : code === "supabase" && /client_id/.test(error.message || "") ? "Walk-in customers need a one-time database update: run npm run db:setup, then try again."
+    : code === "supabase" ? `Supabase couldn't save this change: ${error.message}`
+    : "Couldn't save this change. Check your connection and try again.");
+  if (mode === "supabase") refreshAll();
+  return false;
 }
 
 // ---- Supabase ----
@@ -283,6 +410,17 @@ async function refreshTable(table) {
 }
 
 async function refreshAll() {
+  // Offline changes go first, so the server copy doesn't hide them.
+  if (outbox.length && !(await syncOutbox())) {
+    updateConnectionUi();
+    render();
+    return;
+  }
+  if (!hasSession || !isOnline()) {
+    updateConnectionUi();
+    render();
+    return;
+  }
   try {
     await Promise.all(["clients", "activity"].map(refreshTable));
     // People is newer: if its table isn't set up yet, keep the rest of the app working.
@@ -293,11 +431,16 @@ async function refreshAll() {
       refreshAll.warned = true;
     });
     if (mode === "connecting") mode = "supabase";
-    setSyncNote("supabase");
+    saveOfflineCopy();
+    updateConnectionUi();
   } catch (error) {
     console.error("Could not load data from Supabase.", error);
-    setSyncNote("slow");
-    showToast(`Couldn't load data from Supabase: ${error.message || "check your connection"}`);
+    if (mode === "connecting") mode = "supabase";
+    if (isNetworkError(error)) updateConnectionUi();
+    else {
+      setSyncNote("slow");
+      showToast(`Couldn't load data from Supabase: ${error.message || "check your connection"}`);
+    }
   }
   render();
 }
@@ -306,8 +449,10 @@ const refreshTimers = {};
 function scheduleRefresh(table) {
   window.clearTimeout(refreshTimers[table]);
   refreshTimers[table] = window.setTimeout(async () => {
+    if (outbox.length) return; // keep offline changes on screen until they're sent
     try {
       await refreshTable(table);
+      saveOfflineCopy();
       render();
     } catch (error) {
       console.error(`Could not refresh ${table}.`, error);
@@ -335,11 +480,12 @@ window.setTimeout(hideSplash, 9000); // never leave the loading screen up if the
 // so the data itself is locked: without the PIN, Supabase returns nothing.
 let supabaseStarted = false;
 async function onSignedIn() {
+  hasSession = true;
   if (supabaseStarted) return;
   supabaseStarted = true;
   if (elements.loginDialog?.open) elements.loginDialog.close();
-  document.body.classList.remove("locked");
-  $("#lock-button").hidden = false;
+  if ($("#reauth-dialog")?.open) $("#reauth-dialog").close();
+  if (!appStarted) showOfflineCopy();
   await refreshAll();
   hideSplash();
   const channel = sb.channel("hugger-changes");
@@ -364,17 +510,123 @@ function showLogin() {
   $("#login-pin").focus();
 }
 
+// Shows the data saved on this device right away (also the only data while offline).
+function showOfflineCopy() {
+  appStarted = true;
+  mode = "supabase";
+  document.body.classList.remove("locked");
+  $("#lock-button").hidden = false;
+  loadOfflineCopy();
+  render();
+  updateConnectionUi();
+}
+
+const unlockedThisTab = () => { try { return sessionStorage.getItem("hugger-unlocked") === "1"; } catch { return false; } };
+
 async function connectSupabase() {
   setSyncNote("connecting");
+  if (!window.supabase?.createClient) {
+    // Library not saved on this device yet (first visit was never online).
+    if (unlockedThisTab()) { showOfflineCopy(); hideSplash(); } else showLogin();
+    return;
+  }
   sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_PUBLISHABLE_KEY, window.HUGGER_AUTH);
   sb.auth.onAuthStateChange((event, session) => {
-    if (event === "SIGNED_OUT") window.location.replace("index.html");
+    if (event === "SIGNED_OUT") { if (isOnline() && !appStarted) window.location.replace("index.html"); else { hasSession = false; updateConnectionUi(); } }
     else if (session) window.setTimeout(onSignedIn);
   });
-  const { data } = await sb.auth.getSession();
-  if (data.session) onSignedIn();
-  else showLogin();
+  let session = null;
+  try { ({ data: { session } } = await sb.auth.getSession()); } catch {}
+  if (session) onSignedIn();
+  else if (unlockedThisTab()) {
+    // PIN was accepted offline (or the sign-in expired while offline): work from this device's copy.
+    showOfflineCopy();
+    hideSplash();
+    if (isOnline()) askPinToSync();
+  } else showLogin();
 }
+
+// ---- Online / offline indicator and re-sync ----
+function updateConnectionUi() {
+  const banner = $("#offline-banner");
+  const count = outbox.length;
+  const waiting = count ? ` · ${count} change${count === 1 ? "" : "s"} waiting to sync` : "";
+  let text = "";
+  let showButton = false;
+  if (mode !== "supabase") return;
+  if (!isOnline()) {
+    text = `Offline · changes are saved on this device${waiting}`;
+    setSyncNote("offline");
+  } else if (!hasSession) {
+    text = `Back online · enter the PIN to sync${waiting || " the latest data"}`;
+    showButton = true;
+    setSyncNote("offline");
+  } else if (syncing) {
+    text = `Syncing ${count} offline change${count === 1 ? "" : "s"}…`;
+    setSyncNote("connecting");
+  } else if (count) {
+    text = `${count} change${count === 1 ? "" : "s"} waiting to sync`;
+    setSyncNote("offline");
+  } else {
+    setSyncNote("supabase");
+  }
+  if (!banner) return;
+  banner.hidden = !text;
+  $("#offline-banner-text").textContent = text;
+  $("#offline-banner-button").hidden = !showButton;
+  document.body.classList.toggle("is-offline", !isOnline());
+}
+
+function askPinToSync() {
+  const dialog = $("#reauth-dialog");
+  if (!dialog || dialog.open || !sb) return;
+  $("#reauth-error").hidden = true;
+  $("#reauth-pin").value = "";
+  dialog.showModal();
+  $("#reauth-pin").focus();
+}
+
+async function handleReauth(event) {
+  event.preventDefault();
+  const input = $("#reauth-pin");
+  const error = $("#reauth-error");
+  const button = $("#reauth-submit");
+  const fail = (message) => { error.textContent = message; error.hidden = false; input.value = ""; input.focus(); };
+  if (!/^\d{6}$/.test(input.value)) return fail("Enter all 6 digits of the PIN.");
+  if (!isOnline()) return fail("Still offline. Your changes stay saved on this device.");
+  button.disabled = true;
+  button.textContent = "Syncing…";
+  try {
+    const { error: authError } = await sb.auth.signInWithPassword({ email: window.HUGGER_STAFF_EMAIL, password: input.value });
+    if (authError) {
+      return fail(authError.message === "Invalid login credentials" ? "Wrong PIN. Try again."
+        : /rate|too many/i.test(authError.message) ? "Too many tries. Wait a few minutes, then try again."
+        : isNetworkError(authError) ? "Can't reach the server yet. Your changes stay saved on this device." : authError.message);
+    }
+    $("#reauth-dialog").close();
+    hasSession = true;
+    if (supabaseStarted) await refreshAll(); else await onSignedIn();
+  } catch (problem) {
+    fail(isNetworkError(problem) ? "Can't reach the server yet. Your changes stay saved on this device." : String(problem?.message || problem));
+  } finally {
+    button.disabled = false;
+    button.textContent = "Sync now";
+  }
+}
+
+window.addEventListener("online", () => {
+  if (mode !== "supabase") return;
+  updateConnectionUi();
+  if (hasSession) refreshAll();
+  else if (appStarted) askPinToSync();
+});
+window.addEventListener("offline", () => {
+  if (mode !== "supabase") return;
+  updateConnectionUi();
+  showToast("You're offline. Keep working: changes save on this device and sync when the internet is back.");
+});
+// Retry now and then, in case the "online" event was missed.
+window.setInterval(() => { if (outbox.length && hasSession && isOnline()) refreshAll(); }, 60 * 1000);
 
 async function handleLogin(event) {
   event.preventDefault();
@@ -411,7 +663,7 @@ function setSyncNote(kind) {
     cloud: "Saved online · shared with your team",
     supabase: "Saved in Supabase · shared with your team",
     locked: "Locked · enter the PIN to see your data",    slow: "Can't reach saved data yet; showing what's loaded",
-    offline: "Online storage unavailable · saved on this device"
+    offline: "Offline · saved on this device, syncs when back online"
   };
   elements.syncNote.lastChild.textContent = ` ${labels[kind]}`;
   elements.syncNote.classList.toggle("sync-warn", kind === "connecting" || kind === "slow" || kind === "offline");
@@ -510,6 +762,42 @@ function projectCell(client) {
     <small>${left === 0 ? `Fully collected` : `${peso.format(client.amountCollected)} collected · <b>${peso.format(left)} left</b>`}</small></div>`;
 }
 
+// ---- Client details window: everything about one client ----
+let clientDetailsId = "";
+function openClientDetails(client) {
+  clientDetailsId = client.id;
+  const type = safeType(client.type);
+  const people = peopleOf(client.id);
+  const assigned = people.reduce((sum, p) => sum + p.quantity, 0);
+  const peoplePaid = money2(people.reduce((sum, p) => sum + p.amountPaid, 0));
+  const total = client.projectAmount || 0;
+  const collected = money2((client.amountCollected || 0) + peoplePaid);
+  const left = Math.max(0, money2(total - collected));
+  const share = total ? Math.min(100, Math.round(collected / total * 100)) : 0;
+  $("#client-details-title").textContent = client.name;
+  $("#client-details-subtitle").textContent = `${type} · ${client.status}`;
+  const row = (label, value) => value ? `<div class="pay-detail-row"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>` : "";
+  $("#client-details-body").innerHTML = `
+    <div class="pay-figures">
+      <div><span>Project</span><strong>${peso.format(total)}</strong></div>
+      <div><span>Collected</span><strong class="good">${peso.format(collected)}</strong></div>
+      <div><span>Remaining</span><strong class="${left > 0 ? "owe" : "good"}">${peso.format(left)}</strong></div>
+    </div>
+    ${total ? `<div class="pay-progress" role="img" aria-label="${share}% collected"><i style="width:${share}%"></i></div>
+    <p class="pay-progress-note">${share}% collected (client payments + people payments)</p>` : `<p class="pay-progress-note">No project amount set yet. Add one with Edit client.</p>`}
+    <div class="pay-detail-list">
+      ${row("To make", client.quantity ? `${numberFormat.format(client.quantity)} pcs` : "Not set")}
+      ${row("People", `${numberFormat.format(people.length)} · ${numberFormat.format(assigned)} pcs assigned`)}
+      ${row("Contact person", escapeHtml(client.contact))}
+      ${row("Phone", client.phone ? `<a href="tel:${escapeHtml(client.phone.replace(/\s/g, ""))}">${escapeHtml(client.phone)}</a>` : "")}
+      ${row("Email", client.email ? `<a href="mailto:${escapeHtml(client.email)}">${escapeHtml(client.email)}</a>` : "")}
+      ${row("Address", escapeHtml(client.address))}
+      ${row("What we make", escapeHtml(client.notes))}
+    </div>`;
+  $("#client-details-open").setAttribute("href", clientHref(client.id));
+  $("#client-details-dialog").showModal();
+}
+
 function renderClients() {
   renderClientTabs();
   const query = elements.clientSearch.value.trim().toLocaleLowerCase();
@@ -526,12 +814,9 @@ function renderClients() {
     return `<tr>
       <td><div class="material-cell"><span class="material-swatch client-swatch" style="background:${TYPE_COLORS[type]}">${escapeHtml(client.name.slice(0, 1).toUpperCase())}</span><span class="material-copy"><a class="client-link" href="${clientHref(client.id)}">${escapeHtml(client.name)}</a><span>${escapeHtml(client.notes || client.address || type)}</span></span></div></td>
       <td><span class="type-pill type-${type}">${escapeHtml(type)}</span></td>
-      <td class="to-make-cell">${client.quantity ? `<strong>${numberFormat.format(client.quantity)}</strong> <small>pcs</small>` : '<span class="muted-dash">—</span>'}</td>
       <td>${projectCell(client)}</td>
-      <td><div class="contact-cell"><strong>${escapeHtml(client.contact || "—")}</strong><span>${escapeHtml(client.address)}</span></div></td>
-      <td><div class="contact-cell"><strong>${escapeHtml(client.phone || "—")}</strong><span>${escapeHtml(client.email)}</span></div></td>
       <td><span class="status-pill ${statusClass}">${escapeHtml(client.status)}</span></td>
-      <td><div class="row-actions"><a class="row-action" href="${clientHref(client.id)}" title="People, orders and payments">People <b>${numberFormat.format(peopleOf(client.id).length)}</b></a><button class="row-action edit-action" type="button" data-edit-client="${escapeHtml(client.id)}" aria-label="Edit ${escapeHtml(client.name)}" title="Edit client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div></td>
+      <td><div class="row-actions"><button class="pay-details-button" type="button" data-client-details="${escapeHtml(client.id)}" aria-label="Details of ${escapeHtml(client.name)}">Details</button><a class="row-action" href="${clientHref(client.id)}" title="People, orders and payments">People <b>${numberFormat.format(peopleOf(client.id).length)}</b></a><button class="row-action edit-action" type="button" data-edit-client="${escapeHtml(client.id)}" aria-label="Edit ${escapeHtml(client.name)}" title="Edit client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button></div></td>
     </tr>`;
   }).join("");
   elements.clientsEmpty.hidden = clients.length > 0 || mode === "connecting";
@@ -1068,7 +1353,7 @@ function saleRow(sale) {
     ? `<span class="status-pill ${sale.status === "Prospect" ? "status-prospect" : sale.status === "Inactive" ? "status-inactive" : "status-in-stock"}">${escapeHtml(sale.status)}</span>`
     : statusPill(sale);
   const action = isClient
-    ? `<button class="row-action" type="button" data-invoice-client="${escapeHtml(sale.id)}" title="Create a purchase order for ${escapeHtml(sale.name)}">PO</button><a class="row-action" href="${clientHref(sale.id)}" title="Open client">Open</a>`
+    ? `<button class="row-action" type="button" data-invoice-client="${escapeHtml(sale.id)}" title="Create a billing statement for ${escapeHtml(sale.name)}">Billing</button><a class="row-action" href="${clientHref(sale.id)}" title="Open client">Open</a>`
     : `<button class="row-action edit-action" type="button" data-edit-person="${escapeHtml(sale.id)}" aria-label="Edit ${escapeHtml(sale.name)}" title="Edit walk-in"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>`;
   return `<tr>
     <td><div class="material-cell"><span class="material-swatch client-swatch">${escapeHtml(sale.name.slice(0, 1).toUpperCase())}</span><span class="material-copy">${nameHtml}<span>${kindPill}${sale.receiptNo ? ` <span class="receipt-no">Receipt #${escapeHtml(sale.receiptNo)}</span>` : ""}</span></span></div></td>
@@ -1827,7 +2112,8 @@ async function exportExcel() {
 // With no project amount, the people's amounts due are what's billed.
 function invoiceFor(client) {
   const exact = (total, qty) => qty > 0 && Math.round(total * 100) % qty === 0;
-  const people = [...peopleOf(client.id)].filter((person) => person.amountDue > 0 || person.amountPaid > 0)
+  // Every person under the client is listed, even before an amount is entered
+  const people = [...peopleOf(client.id)]
     .sort((x, y) => x.course.localeCompare(y.course) || x.name.localeCompare(y.name))
     .map((person) => ({
       name: person.name,
@@ -1861,6 +2147,7 @@ function invoiceFor(client) {
 }
 
 let invoiceClientId = "";
+let invoiceNumber = "";   // made automatically: INV-<date>-<client initials>-<time>
 const dateInput = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 function openInvoiceDialog(client) {
   const invoice = invoiceFor(client);
@@ -1873,8 +2160,9 @@ function openInvoiceDialog(client) {
   const due = Math.max(0, money2(total - invoice.paid));
   const today = new Date();
   const initials = client.name.split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w)).map((w) => w[0].toUpperCase()).join("").slice(0, 4) || "CL";
+  const time = `${String(today.getHours()).padStart(2, "0")}${String(today.getMinutes()).padStart(2, "0")}`;
+  invoiceNumber = `INV-${dateInput(today).replace(/-/g, "")}-${initials}-${time}`;
   $("#invoice-client-name").textContent = client.name;
-  $("#invoice-number").value = `PO-${dateInput(today).replace(/-/g, "")}-${initials}`;
   $("#invoice-date").value = dateInput(today);
   $("#invoice-notes").value = "";
   $("#invoice-error").hidden = true;
@@ -1884,7 +2172,7 @@ function openInvoiceDialog(client) {
     <div><span>Paid</span><strong>${peso.format(invoice.paid)}</strong></div>
     <div class="${due > 0 ? "owe" : "paid"}"><span>Balance due</span><strong>${peso.format(due)}</strong></div>`;
   $("#invoice-dialog").showModal();
-  $("#invoice-number").focus();
+  $("#invoice-date").focus();
 }
 
 async function handleInvoiceSubmit(event) {
@@ -1894,16 +2182,17 @@ async function handleInvoiceSubmit(event) {
   const fail = (message) => { error.textContent = message; error.hidden = false; };
   if (!client) return fail("This client could not be found.");
   if (!window.ExcelJS) return fail("Excel export couldn't load. Check your internet connection and reload the page.");
-  const number = $("#invoice-number").value.trim();
+  const number = invoiceNumber;
   const date = new Date(`${$("#invoice-date").value}T00:00:00`);
-  if (!number) return fail("Enter a PO number.");
-  if (Number.isNaN(date.getTime())) return fail("Enter the PO date.");
+  if (Number.isNaN(date.getTime())) return fail("Enter the billing date.");
+  const now = new Date();
+  date.setHours(now.getHours(), now.getMinutes());   // printed as the invoice's date and time
   const { items, people, clientPaid } = invoiceFor(client);
   const button = $("#invoice-submit");
   button.disabled = true;
   try {
     const workbook = new ExcelJS.Workbook();
-    describeWorkbook(workbook, `Purchase Order ${number} — ${client.name}`);
+    describeWorkbook(workbook, `Billing statement — ${client.name}`);
     const images = await brandImages(workbook, await logoBase64());
     const { due } = addInvoiceSheet(workbook, images, {
       number, date,
@@ -1911,13 +2200,14 @@ async function handleInvoiceSubmit(event) {
       items, people, clientPaid, notes: $("#invoice-notes").value.trim()
     });
     const blob = new Blob([await workbook.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
-    const saved = await saveFile(`${fileSlug(number)}-${fileSlug(client.name)}.xlsx`, blob);
-    if (!saved) return fail("The purchase order file wasn't saved. Try again.");
+    const stamp = `${dateInput(date).replace(/-/g, "")}-${String(date.getHours()).padStart(2, "0")}${String(date.getMinutes()).padStart(2, "0")}`;
+    const saved = await saveFile(`billing-${fileSlug(client.name)}-${stamp}.xlsx`, blob);
+    if (!saved) return fail("The billing file wasn't saved. Try again.");
     $("#invoice-dialog").close();
-    showToast(`Purchase order ${number} downloaded · balance due ${peso.format(due)}.`);
+    showToast(`Billing for ${client.name} downloaded · balance due ${peso.format(due)}.`);
   } catch (err) {
-    console.error("Purchase order export failed.", err);
-    fail("Couldn't create the purchase order. Please try again.");
+    console.error("Billing export failed.", err);
+    fail("Couldn't create the billing statement. Please try again.");
   } finally {
     button.disabled = false;
   }
@@ -1981,7 +2271,19 @@ elements.clientTabs.addEventListener("click", (event) => {
   renderClients();
 });
 document.querySelectorAll("[data-export-excel]").forEach((button) => button.addEventListener("click", exportExcel));
+$("#client-details-edit").addEventListener("click", () => {
+  const client = state.clients.find((entry) => entry.id === clientDetailsId);
+  $("#client-details-dialog").close();
+  if (client) openClientDialog(client);
+});
+$("#client-details-open").addEventListener("click", () => $("#client-details-dialog").close());
 elements.clientsBody.addEventListener("click", (event) => {
+  const details = event.target.closest("[data-client-details]");
+  if (details) {
+    const client = state.clients.find((entry) => entry.id === details.dataset.clientDetails);
+    if (client) openClientDetails(client);
+    return;
+  }
   const button = event.target.closest("[data-edit-client]");
   const client = button && state.clients.find((entry) => entry.id === button.dataset.editClient);
   if (client) openClientDialog(client);
@@ -2064,6 +2366,13 @@ document.addEventListener("keydown", (event) => {
     $("#global-search").focus();
   }
 });
+$("#reauth-form")?.addEventListener("submit", handleReauth);
+$("#reauth-pin")?.addEventListener("input", (event) => {
+  event.target.value = event.target.value.replace(/\D/g, "").slice(0, 6);
+  if (event.target.value.length === 6) $("#reauth-form").requestSubmit();
+});
+$("#offline-banner-button")?.addEventListener("click", askPinToSync);
+if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
 if (elements.loginDialog) {
   elements.loginDialog.addEventListener("cancel", (event) => event.preventDefault());
   $("#login-form").addEventListener("submit", handleLogin);
@@ -2105,9 +2414,14 @@ $("#calendar").addEventListener("click", (event) => {
 });
 
 // Lock: sign out and go back to the PIN page.
-$("#lock-button").addEventListener("click", async () => {
-  try { await sb?.auth.signOut(); } finally { window.location.replace("index.html"); }
-});
+function lockNow() {
+  try { sessionStorage.removeItem("hugger-unlocked"); } catch {}
+  saveOfflineCopy();
+  const leave = () => window.location.replace("index.html");
+  window.setTimeout(leave, 3000); // don't wait forever for the server when offline
+  Promise.resolve(sb?.auth.signOut({ scope: "local" })).catch(() => {}).finally(leave);
+}
+$("#lock-button").addEventListener("click", lockNow);
 
 // Auto-lock: no taps, clicks or typing for HUGGER_IDLE_LOCK_MINUTES → back to the PIN page.
 if (useSupabase) {
@@ -2118,8 +2432,8 @@ if (useSupabase) {
   }
   // Checked on a timer and when the tab comes back, so a sleeping laptop also locks.
   const checkIdle = async () => {
-    if (!supabaseStarted || Date.now() - lastActive < idleMs) return;
-    try { await sb?.auth.signOut({ scope: "local" }); } finally { window.location.replace("index.html"); }
+    if (!appStarted || Date.now() - lastActive < idleMs) return;
+    lockNow();
   };
   window.setInterval(checkIdle, 30 * 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkIdle(); });

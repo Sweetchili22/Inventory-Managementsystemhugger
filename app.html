@@ -10,19 +10,24 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=20261209k">
+    <link rel="stylesheet" href="styles.css?v=20261216a">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js" integrity="sha512-dlPw+ytv/6JyepmelABrgeYgHI0O+frEwgfnPdXDTOIZz+eDgfW07QXG02/O8COfivBdGNINy+Vex+lYmJ5rxw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="supabase-config.js?v=20261209k"></script>
-    <script src="excel-report.js?v=20261209k" defer></script>
-    <script src="app.js?v=20261209k" defer></script>
-    <script src="website.js?v=20261209k" defer></script>
+    <script src="supabase-config.js?v=20261216a"></script>
+    <script src="excel-report.js?v=20261216a" defer></script>
+    <script src="app.js?v=20261216a" defer></script>
+    <script src="website.js?v=20261216a" defer></script>
   </head>
   <body>
     <div class="splash" id="splash" role="status" aria-label="Loading your workroom">
       <img src="logo.jpg" alt="" width="96" height="96">
       <strong>Preparing your workroom</strong>
       <div class="splash-bar"><span></span></div>
+    </div>
+    <div class="offline-banner" id="offline-banner" role="status" aria-live="polite" hidden>
+      <span class="offline-dot" aria-hidden="true"></span>
+      <span id="offline-banner-text">Offline · changes are saved on this device</span>
+      <button class="offline-banner-button" type="button" id="offline-banner-button" hidden>Enter PIN</button>
     </div>
     <div class="app-shell">
       <aside class="sidebar">
@@ -90,7 +95,7 @@
               </div>
               <a class="button button-quiet" href="#clients" data-views="client"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg> All clients</a>
               <button class="button button-quiet" type="button" id="namelist-current-client" data-views="client" title="Download the list of names to give to this client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></svg> Export name list</button>
-              <button class="button button-quiet" type="button" id="invoice-current-client" data-views="client" title="Make an Excel purchase order for this client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg> Create purchase order</button>
+              <button class="button button-quiet" type="button" id="invoice-current-client" data-views="client" title="Make a billing statement for this client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg> Create billing</button>
               <button class="button button-quiet" type="button" id="edit-current-client" data-views="client"><svg class="btn-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg> Edit client</button>
             </div>
           </section>
@@ -182,10 +187,7 @@
                     <tr>
                       <th scope="col">CLIENT</th>
                       <th scope="col">TYPE</th>
-                      <th scope="col">TO MAKE</th>
                       <th scope="col">PROJECT</th>
-                      <th scope="col">CONTACT</th>
-                      <th scope="col">PHONE / EMAIL</th>
                       <th scope="col">STATUS</th>
                       <th scope="col" class="th-action"><span class="sr-only">Actions</span>
                         <button class="th-add-button" type="button" id="clients-add-row" data-open-client>
@@ -501,20 +503,38 @@
       <div id="pay-details-body"></div>
       <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Close</button><button class="button button-primary" type="button" id="pay-details-edit">Edit payment</button></div>
     </dialog>
+    <dialog class="app-dialog pay-details-dialog" id="client-details-dialog" aria-labelledby="client-details-title">
+      <div class="dialog-header">
+        <div><div class="eyebrow"><span class="eyebrow-line"></span> CLIENT DETAILS</div><h2 id="client-details-title">Client</h2><p class="dialog-subtitle" id="client-details-subtitle"></p></div>
+        <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
+      </div>
+      <div id="client-details-body"></div>
+      <div class="dialog-actions"><button class="button button-secondary" type="button" id="client-details-edit">Edit client</button><span class="actions-spacer"></span><a class="button button-primary" id="client-details-open" href="#clients">Open people &amp; orders</a></div>
+    </dialog>
+    <dialog class="app-dialog reauth-dialog" id="reauth-dialog" aria-labelledby="reauth-title">
+      <form id="reauth-form">
+        <div class="dialog-header">
+          <div><div class="eyebrow"><span class="eyebrow-line"></span> BACK ONLINE</div><h2 id="reauth-title">Enter the PIN to sync</h2><p class="dialog-subtitle">Changes made offline are saved on this device. Enter the PIN once to send them to the shared database.</p></div>
+          <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
+        </div>
+        <label class="field field-wide">6-digit PIN<input id="reauth-pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="6" required></label>
+        <p class="form-error" id="reauth-error" role="alert" hidden></p>
+        <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Later</button><button class="button button-primary" type="submit" id="reauth-submit">Sync now</button></div>
+      </form>
+    </dialog>
     <dialog class="app-dialog invoice-dialog" id="invoice-dialog" aria-labelledby="invoice-dialog-title">
       <form id="invoice-form">
         <div class="dialog-header">
-          <div><div class="eyebrow"><span class="eyebrow-line"></span> PURCHASE ORDER</div><h2 id="invoice-dialog-title">Create purchase order</h2><p class="dialog-subtitle" id="invoice-client-name"></p></div>
+          <div><div class="eyebrow"><span class="eyebrow-line"></span> BILLING</div><h2 id="invoice-dialog-title">Create billing statement</h2><p class="dialog-subtitle" id="invoice-client-name"></p></div>
           <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
         </div>
         <div class="invoice-preview" id="invoice-preview"></div>
         <div class="form-grid">
-          <label class="field field-wide">PO no. <span class="required-mark">*</span><input id="invoice-number" required maxlength="40"></label>
-          <label class="field field-wide">PO date <span class="required-mark">*</span><input id="invoice-date" type="date" required></label>
-          <label class="field field-wide">Notes on the purchase order (optional)<textarea id="invoice-notes" rows="2" maxlength="400" placeholder="e.g. 50% down payment received. Balance due upon delivery."></textarea></label>
+          <label class="field field-wide">Billing date <span class="required-mark">*</span><input id="invoice-date" type="date" required></label>
+          <label class="field field-wide">Notes on the billing (optional)<textarea id="invoice-notes" rows="2" maxlength="400" placeholder="e.g. 50% down payment received. Balance due upon delivery."></textarea></label>
         </div>
         <p class="form-error" id="invoice-error" role="alert" hidden></p>
-        <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit" id="invoice-submit">Download purchase order</button></div>
+        <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit" id="invoice-submit">Download billing</button></div>
       </form>
     </dialog>
     <dialog class="app-dialog" id="client-dialog" aria-labelledby="client-dialog-title">

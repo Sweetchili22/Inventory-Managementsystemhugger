@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
-    <script src="supabase-config.js?v=20261209k"></script>
+    <script src="supabase-config.js?v=20261216a"></script>
     <style>
       :root {
         --ink: #141414; --text: #3a3a37; --muted: #5c5c57; --faint: #77766f; --line: #dcdad3;
@@ -260,8 +260,48 @@
         boxes.classList.add("done");
         say("PIN accepted", "ok");
         document.body.classList.add("entering");
-        try { sessionStorage.setItem("hugger-just-unlocked", "1"); } catch {}
+        try { sessionStorage.setItem("hugger-just-unlocked", "1"); sessionStorage.setItem("hugger-unlocked", "1"); } catch {}
         window.setTimeout(() => window.location.replace(APP), 650);
+      }
+
+      // ---- Offline unlock ----
+      // After a successful online sign-in, a salted PBKDF2 hash of the PIN is kept on this device
+      // (never the PIN itself), so the PIN can be checked with no internet.
+      const OFFLINE_PIN_KEY = "hugger-offline-pin";
+      const OFFLINE_TRIES_KEY = "hugger-offline-tries";
+      const hex = (buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, "0")).join("");
+      async function pinHash(pin, salt, iterations) {
+        const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]);
+        const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations }, key, 256);
+        return hex(bits);
+      }
+      async function rememberPin(pin) {
+        try {
+          const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+          const iterations = 310000;
+          localStorage.setItem(OFFLINE_PIN_KEY, JSON.stringify({ salt, iterations, hash: await pinHash(pin, salt, iterations) }));
+          localStorage.removeItem(OFFLINE_TRIES_KEY);
+        } catch {}
+      }
+      async function unlockOffline(pin) {
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(OFFLINE_PIN_KEY) || "null"); } catch {}
+        if (!saved?.hash || !crypto?.subtle) return fail("No internet. Unlock once while online on this device, then it works offline too.");
+        // Slow down guessing: after 5 wrong PINs, wait 30 seconds per extra try.
+        const tries = JSON.parse(localStorage.getItem(OFFLINE_TRIES_KEY) || '{"count":0,"until":0}');
+        if (Date.now() < tries.until) return fail(`Too many attempts. Wait ${Math.ceil((tries.until - Date.now()) / 1000)} seconds.`);
+        setBusy(true, "Checking…");
+        const ok = (await pinHash(pin, saved.salt, saved.iterations || 310000)) === saved.hash;
+        if (!ok) {
+          tries.count += 1;
+          tries.until = tries.count >= 5 ? Date.now() + 30000 : 0;
+          localStorage.setItem(OFFLINE_TRIES_KEY, JSON.stringify(tries));
+          return fail("Incorrect PIN. Please try again.");
+        }
+        localStorage.removeItem(OFFLINE_TRIES_KEY);
+        setBusy(true, "Opening offline…");
+        try { sessionStorage.setItem("hugger-offline-start", "1"); } catch {}
+        enter();
       }
 
       async function unlock() {
@@ -270,18 +310,22 @@
         if (!/^\d{6}$/.test(pin)) return fail("Enter all 6 digits.");
         if (!sb) return enter(); // no Supabase set up: data stays on this device
         if (!window.HUGGER_STAFF_EMAIL) return fail("The staff account isn't set up yet.");
+        if (!navigator.onLine) return unlockOffline(pin);
         setBusy(true, "Checking…");
         say("");
         try {
           const { error } = await sb.auth.signInWithPassword({ email: window.HUGGER_STAFF_EMAIL, password: pin });
           if (error) {
+            if (error.name === "AuthRetryableFetchError" || error.status === 0 || /fetch|network/i.test(error.message)) return unlockOffline(pin);
             return fail(error.message === "Invalid login credentials" ? "Incorrect PIN. Please try again."
               : /rate|too many/i.test(error.message) ? "Too many attempts. Please wait a few minutes." : error.message);
           }
           setBusy(true, "Opening…");
+          // Keep the offline PIN check up to date, but never hold up the sign-in for it.
+          await Promise.race([rememberPin(pin), new Promise((resolve) => setTimeout(resolve, 4000))]);
           enter();
         } catch {
-          fail("Can't reach the server. Check your internet connection.");
+          unlockOffline(pin);
         }
       }
 
@@ -314,7 +358,10 @@
       paint();
 
       // Already signed in on this device? Go straight in.
-      if (sb) sb.auth.getSession().then(({ data }) => { if (data.session) window.location.replace(APP); });
+      if (sb) sb.auth.getSession().then(({ data }) => { if (data.session) window.location.replace(APP); }).catch(() => {});
+      // Unlocked earlier in this tab and the internet is down: go back in.
+      try { if (!navigator.onLine && sessionStorage.getItem("hugger-unlocked") === "1") window.location.replace(APP); } catch {}
+      if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
     }
     </script>
   </body>

@@ -377,28 +377,28 @@ window.HuggerExcel = (() => {
     return text.charAt(0).toUpperCase() + text.slice(1);
   }
 
-  // ---- Purchase order (laid out like the user's sample) ----
-  // invoice = { number, date, client: {name, contact, address, phone, email},
-  //             items: [{ description, detail, qty, unit, price }]   (project lines; may be empty),
-  //             people: [{ name, detail, due, paid }]                    (each person's order and payments),
-  //             clientPaid, notes }
-  // Sub Total = the items, or (no items) what the people owe. Payments = clientPaid + what the people paid.
+  // ---- Billing statement: one client, the people's orders and what is still owed ----
+  // invoice = { date, client: {name, contact, address, phone, email},
+  //             items: [{ qty, price }]            (the client's project amount, if any),
+  //             people: [{ name, detail, due, paid }], clientPaid, notes }
+  // Total amount = the project amount, or (no project amount) what the people owe.
+  // Payments = clientPaid + what the people paid.
   function addInvoiceSheet(workbook, images, invoice) {
-    const { logoId = null } = images || {};
-    const BLUE = "FF2F5597", GREY_RULE = "FFBFBFBF", INK_TEXT = "FF1A1A1A";
-    const PESO = '"₱"#,##0.00';
-    const sheet = workbook.addWorksheet("Purchase Order", {
-      properties: { tabColor: { argb: BLUE }, defaultRowHeight: 18 },
+    const { letterheadId = null, logoId = null } = images || {};
+    const columns = [{ width: 5 }, { width: 46 }, { width: 16 }, { width: 16 }, { width: 17 }];
+    const W = columns.length;
+    const dateText = (d) => d.toLocaleDateString(LOCALE, { day: "2-digit", month: "long", year: "numeric" });
+    const sheet = workbook.addWorksheet("Billing", {
+      properties: { tabColor: { argb: XL.ink }, defaultRowHeight: 18 },
       views: [{ showGridLines: false }],
       pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
-        margins: { left: 0.6, right: 0.6, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 } },
-      headerFooter: { oddFooter: `&L&8&"Arial"${BUSINESS.name}  ·  Purchase Order ${invoice.number}&R&8&"Arial"Page &P of &N` }
+        margins: { left: 0.5, right: 0.5, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 } },
+      headerFooter: { oddFooter: `&L&7&"Arial"${BUSINESS.name}  ·  Billing statement  ·  ${dateText(invoice.date)}&R&7&"Arial"Page &P of &N` }
     });
-    sheet.columns = [{ width: 46 }, { width: 14 }, { width: 17 }, { width: 19 }];
-    const W = 4;
-    const font = (extra = {}) => ({ name: XL.font, size: 10, color: { argb: INK_TEXT }, ...extra });
+    sheet.columns = columns;
+    const font = (extra = {}) => ({ name: XL.font, size: 10, color: { argb: XL.text }, ...extra });
     const fill = (argb) => ({ type: "pattern", pattern: "solid", fgColor: { argb } });
-    const rule = (argb, style = "thin") => ({ style, color: { argb } });
+    const thin = (argb = XL.line) => ({ style: "thin", color: { argb } });
     const merge = (row, from, to) => { if (to > from) sheet.mergeCells(row, from, row, to); return sheet.getCell(row, from); };
     const put = (row, from, to, value, f = {}, alignment = {}, extra = {}) => {
       const cell = merge(row, from, to);
@@ -408,160 +408,144 @@ window.HuggerExcel = (() => {
       Object.assign(cell, extra);
       return cell;
     };
-    const dateText = (d) => d.toLocaleDateString(LOCALE, { day: "2-digit", month: "long", year: "numeric" });
     const round = (n) => Math.round(n * 100) / 100;
     const items = invoice.items || [];
     const people = invoice.people || [];
     const peopleDue = round(people.reduce((sum, p) => sum + (p.due || 0), 0));
     const totalPaid = round((invoice.clientPaid || 0) + people.reduce((sum, p) => sum + (p.paid || 0), 0));
-    const subtotal = items.length ? round(items.reduce((sum, i) => sum + i.qty * i.price, 0)) : peopleDue;
-    const due = Math.max(0, round(subtotal - totalPaid));
+    const total = items.length ? round(items.reduce((sum, i) => sum + i.qty * i.price, 0)) : peopleDue;
+    const due = Math.max(0, round(total - totalPaid));
+
+    // ---- Letterhead ----
+    sheet.getRow(1).height = 6;
+    for (let c = 1; c <= W; c += 1) sheet.getCell(1, c).fill = fill(XL.ink);
+    sheet.getRow(2).height = 8;
+    [24, 18, 18].forEach((h, i) => { sheet.getRow(3 + i).height = h; });
+    if (letterheadId !== null) {
+      const tablePx = columns.reduce((sum, c) => sum + c.width * 7 + 5, 0);
+      const k = Math.min(1, (tablePx - 8) / LETTERHEAD.width);
+      sheet.addImage(letterheadId, { tl: { col: 0.04, row: 2.15 }, ext: { width: LETTERHEAD.width * k, height: LETTERHEAD.height * k }, editAs: "oneCell" });
+    } else {
+      if (logoId !== null) sheet.addImage(logoId, { tl: { col: 0.05, row: 2.1 }, ext: { width: 34, height: 34 }, editAs: "oneCell" });
+      put(3, 2, W, BUSINESS.name.toUpperCase(), { size: 15, bold: true, color: { argb: XL.ink } }, { indent: 1 });
+      put(4, 2, W, BUSINESS.tagline, { size: 8.5, color: { argb: XL.muted } }, { indent: 1 });
+      put(5, 1, W, [BUSINESS.address, BUSINESS.phone, BUSINESS.email].filter(Boolean).join("  |  "), { size: 8.5, color: { argb: XL.muted } });
+    }
+    sheet.getRow(6).height = 10;
+    for (let c = 1; c <= W; c += 1) sheet.getCell(6, c).border = { bottom: { style: "medium", color: { argb: XL.ink } } };
 
     // ---- Title ----
-    sheet.getRow(1).height = 44;
-    put(1, 1, 3, "PURCHASE ORDER", { size: 26, bold: true, color: { argb: BLUE } });
-    if (logoId !== null) sheet.addImage(logoId, { tl: { col: 3.62, row: 0.1 }, ext: { width: 52, height: 52 }, editAs: "oneCell" });
-    sheet.getRow(2).height = 8;
-
-    // ---- Company (left) and PO details (right) ----
-    let r = 3;
-    const company = [[BUSINESS.name, true], [BUSINESS.address, false], [BUSINESS.phone, false], [BUSINESS.email, false]].filter(([t]) => t);
-    // Right block: label, then ": value" (like the sample)
-    const details = [["PO No.", ": " + invoice.number, null], ["PO Date", ": " + dateText(invoice.date), null], ["Amount Due", due, '": ₱"#,##0.00']];
-    const headRows = Math.max(company.length, details.length);
-    for (let i = 0; i < headRows; i += 1) {
-      sheet.getRow(r + i).height = 17;
-      if (company[i]) put(r + i, 1, 2, company[i][0], { bold: company[i][1] });
-      if (details[i]) {
-        put(r + i, 3, 3, details[i][0], { bold: true });
-        put(r + i, 4, 4, details[i][1], {}, { horizontal: "left" }, details[i][2] ? { numFmt: details[i][2] } : {});
-      }
-    }
-    r += headRows + 1;
-
-    // ---- Bill To (left) and Ship To (right) ----
-    const c = invoice.client;
-    const billTo = [c.name, c.contact ? "Attn: " + c.contact : "", c.address, c.phone, c.email].filter(Boolean);
-    const shipTo = [c.contact || c.name, c.address, c.phone, c.email].filter(Boolean);
-    put(r, 1, 2, "Bill To", { bold: true });
-    put(r, 3, 4, "Ship To", { bold: true });
-    r += 1;
-    const partyRows = Math.max(billTo.length, shipTo.length);
-    for (let i = 0; i < partyRows; i += 1) {
-      sheet.getRow(r + i).height = 17;
-      if (billTo[i]) put(r + i, 1, 2, billTo[i], i === 0 ? { bold: true } : {});
-      if (shipTo[i]) put(r + i, 3, 4, shipTo[i]);
-    }
-    r += partyRows + 1;
-
-    // ---- Tables ----
-    const headerRow = (labels) => {
-      labels.forEach(([text, horizontal], i) => {
-        const cell = sheet.getCell(r, i + 1);
-        cell.value = text;
-        cell.font = font({ bold: true });
-        cell.alignment = { vertical: "middle", horizontal };
-        cell.border = { top: rule(BLUE, "thick"), bottom: rule(BLUE) };
-      });
-      sheet.getRow(r).height = 22;
-      r += 1;
-    };
-    // Bold name with a smaller description under it; returns a row height that fits
-    const twoLine = (cell, name, detail) => {
-      cell.value = detail
-        ? { richText: [{ text: name, font: font({ bold: true }) }, { text: "\n" + detail, font: font({ size: 9, color: { argb: "FF404040" } }) }] }
-        : name;
-      cell.font = font({ bold: true });
-      cell.alignment = { vertical: "top", wrapText: true };
-      return Math.max(detail ? 34 : 22, (Math.ceil(name.length / 44) + (detail ? Math.ceil(detail.length / 52) : 0)) * 13 + 8);
-    };
-
-    let itemRange = null;
-    if (items.length) {
-      headerRow([["Item Details", "left"], ["Qty", "center"], ["Unit Price", "right"], ["Total", "right"]]);
-      const first = r;
-      items.forEach((item, index) => {
-        sheet.getRow(r).height = twoLine(sheet.getCell(r, 1), item.description, item.detail || "");
-        put(r, 2, 2, item.qty, {}, { horizontal: "center", vertical: "top" }, { numFmt: "#,##0" });
-        put(r, 3, 3, item.price, {}, { horizontal: "right", vertical: "top" }, { numFmt: PESO });
-        put(r, 4, 4, { formula: `B${r}*C${r}`, result: round(item.qty * item.price) }, { bold: true }, { horizontal: "right", vertical: "top" }, { numFmt: PESO });
-        for (let col = 1; col <= W; col += 1) {
-          sheet.getCell(r, col).border = { bottom: index === items.length - 1 ? rule(BLUE, "thick") : rule(GREY_RULE, "medium") };
-        }
-        r += 1;
-      });
-      itemRange = [first, r - 1];
-      r += 1;
-    }
-
-    // People: each person's order, amount due, paid and balance
-    let peopleTotalRow = null;
-    if (people.length || invoice.clientPaid > 0) {
-      headerRow([["Name / Details", "left"], ["Amount Due", "right"], ["Paid", "right"], ["Balance", "right"]]);
-      const first = r;
-      const rows = [...people];
-      if (invoice.clientPaid > 0) rows.push({ name: "Payment from client", detail: "Amount collected directly from the client", due: null, paid: invoice.clientPaid });
-      rows.forEach((p) => {
-        sheet.getRow(r).height = twoLine(sheet.getCell(r, 1), p.name, p.detail || "");
-        put(r, 2, 2, p.due === null ? null : p.due || 0, {}, { horizontal: "right", vertical: "top" }, { numFmt: PESO });
-        put(r, 3, 3, p.paid || 0, {}, { horizontal: "right", vertical: "top" }, { numFmt: PESO });
-        const left = p.due === null ? 0 : Math.max(0, round((p.due || 0) - (p.paid || 0)));
-        put(r, 4, 4, p.due === null ? null : { formula: `MAX(0,B${r}-C${r})`, result: left },
-          { bold: left > 0, color: { argb: left > 0 ? "FFB3261E" : INK_TEXT } }, { horizontal: "right", vertical: "top" }, { numFmt: PESO });
-        for (let col = 1; col <= W; col += 1) sheet.getCell(r, col).border = { bottom: rule(GREY_RULE, "medium") };
-        r += 1;
-      });
-      const last = r - 1;
-      put(r, 1, 1, "Total", { bold: true });
-      put(r, 2, 2, { formula: `SUM(B${first}:B${last})`, result: peopleDue }, { bold: true }, { horizontal: "right" }, { numFmt: PESO });
-      put(r, 3, 3, { formula: `SUM(C${first}:C${last})`, result: totalPaid }, { bold: true }, { horizontal: "right" }, { numFmt: PESO });
-      put(r, 4, 4, { formula: `SUM(D${first}:D${last})`, result: round(people.reduce((sum, p) => sum + Math.max(0, (p.due || 0) - (p.paid || 0)), 0)) },
-        { bold: true }, { horizontal: "right" }, { numFmt: PESO });
-      for (let col = 1; col <= W; col += 1) sheet.getCell(r, col).border = { top: rule(BLUE, "thick") };
-      sheet.getRow(r).height = 22;
-      peopleTotalRow = r;
-      r += 2;
-    }
-
-    // ---- Totals (right): Sub Total, Less: Payments, blue Total bar ----
-    const S = r;
-    put(r, 3, 3, "Sub Total", {}, { horizontal: "right", indent: 1 });
-    put(r, 4, 4, { formula: itemRange ? `SUM(D${itemRange[0]}:D${itemRange[1]})` : peopleTotalRow ? `B${peopleTotalRow}` : "0", result: subtotal },
-      { bold: true }, { horizontal: "right" }, { numFmt: PESO });
-    r += 1;
-    put(r, 3, 3, "Less: Payments", {}, { horizontal: "right", indent: 1 });
-    put(r, 4, 4, peopleTotalRow ? { formula: `-C${peopleTotalRow}`, result: -totalPaid } : -totalPaid,
-      { bold: true }, { horizontal: "right" }, { numFmt: '"₱"#,##0.00;("₱"#,##0.00);"₱"0.00' });
-    r += 1;
-    sheet.getRow(r).height = 8;
-    r += 1;
-    sheet.getRow(r).height = 26;
-    put(r, 3, 3, "Total", { bold: true, size: 12, color: { argb: XL.white } }, { horizontal: "left", indent: 1 }, { fill: fill(BLUE) });
-    put(r, 4, 4, { formula: `MAX(0,D${S}+D${S + 1})`, result: due }, { bold: true, size: 12, color: { argb: XL.white } },
-      { horizontal: "right" }, { numFmt: PESO, fill: fill(BLUE) });
+    let r = 8;
+    sheet.getRow(r).height = 30;
+    put(r, 1, W, "BILLING STATEMENT", { size: 16, bold: true, color: { argb: XL.ink } }, { horizontal: "center" });
     r += 2;
+
+    // ---- Billed to (left) and date (right) ----
+    const c = invoice.client;
+    put(r, 1, 3, `Billed to:  ${c.name}`, { size: 11, bold: true, color: { argb: XL.ink } });
+    put(r, 4, 5, `Date:  ${dateText(invoice.date)}`, { size: 10, bold: true, color: { argb: XL.ink } }, { horizontal: "right" });
+    sheet.getRow(r).height = 20;
+    r += 1;
+    const contact = [c.contact ? `Attn: ${c.contact}` : "", c.address, c.phone, c.email].filter(Boolean).join("  ·  ");
+    if (contact) {
+      put(r, 1, W, contact, { size: 9, color: { argb: XL.muted } }, { wrapText: true });
+      sheet.getRow(r).height = contact.length > 110 ? 30 : 18;
+      r += 1;
+    }
+    r += 1;
+
+    // ---- People: order, amount due, paid, balance ----
+    const header = [["#", 1, "center"], ["NAME / DESCRIPTION", 2, "left"], ["AMOUNT DUE", 3, "right"], ["PAID", 4, "right"], ["BALANCE", 5, "right"]];
+    header.forEach(([text, col, horizontal]) => {
+      const cell = sheet.getCell(r, col);
+      cell.value = text;
+      cell.font = font({ size: 8.5, bold: true, color: { argb: XL.white } });
+      cell.fill = fill(XL.ink);
+      cell.alignment = { vertical: "middle", horizontal, indent: horizontal === "left" ? 1 : 0 };
+    });
+    sheet.getRow(r).height = 24;
+    r += 1;
+    const first = r;
+    const rows = [...people];
+    if (invoice.clientPaid > 0) rows.push({ name: "Payment from client", detail: "Amount collected directly from the client", due: null, paid: invoice.clientPaid });
+    if (!rows.length) {
+      put(r, 1, W, "No people added for this client yet.", { italic: true, color: { argb: XL.muted } }, { horizontal: "center" });
+      sheet.getRow(r).height = 24;
+      r += 1;
+    }
+    rows.forEach((p, index) => {
+      put(r, 1, 1, p.due === null ? "" : index + 1, { size: 9.5 }, { horizontal: "center", vertical: "top" });
+      const who = sheet.getCell(r, 2);
+      who.value = p.detail
+        ? { richText: [{ text: p.name, font: font({ size: 10, bold: true }) }, { text: `\n${p.detail}`, font: font({ size: 8.5, color: { argb: XL.muted } }) }] }
+        : p.name;
+      who.font = font({ bold: true });
+      who.alignment = { vertical: "top", wrapText: true, indent: 1 };
+      put(r, 3, 3, p.due === null ? null : p.due || 0, { size: 9.5 }, { horizontal: "right", vertical: "top" }, { numFmt: XL.peso });
+      put(r, 4, 4, p.paid || 0, { size: 9.5 }, { horizontal: "right", vertical: "top" }, { numFmt: XL.peso });
+      const left = p.due === null ? null : Math.max(0, round((p.due || 0) - (p.paid || 0)));
+      put(r, 5, 5, left, { size: 9.5, bold: (left || 0) > 0, color: { argb: (left || 0) > 0 ? XL.alert : XL.text } }, { horizontal: "right", vertical: "top" }, { numFmt: XL.peso });
+      for (let col = 1; col <= W; col += 1) {
+        const cell = sheet.getCell(r, col);
+        cell.border = { bottom: thin() };
+        if (index % 2) cell.fill = fill(XL.band);
+      }
+      const lines = 1 + (p.detail ? Math.ceil(p.detail.length / 52) : 0);
+      sheet.getRow(r).height = Math.max(22, lines * 13 + 8);
+      r += 1;
+    });
+    const last = r - 1;
+    if (rows.length) {
+      put(r, 1, 2, "TOTAL", { bold: true, color: { argb: XL.ink } }, { indent: 1 });
+      put(r, 3, 3, peopleDue, { bold: true, color: { argb: XL.ink } }, { horizontal: "right" }, { numFmt: XL.peso });
+      put(r, 4, 4, totalPaid, { bold: true, color: { argb: XL.ink } }, { horizontal: "right" }, { numFmt: XL.peso });
+      put(r, 5, 5, round(people.reduce((sum, p) => sum + Math.max(0, (p.due || 0) - (p.paid || 0)), 0)), { bold: true, color: { argb: XL.ink } }, { horizontal: "right" }, { numFmt: XL.peso });
+      for (let col = 1; col <= W; col += 1) {
+        const cell = sheet.getCell(r, col);
+        cell.fill = fill(XL.total);
+        cell.border = { top: { style: "medium", color: { argb: XL.ink } }, bottom: { style: "double", color: { argb: XL.ink } } };
+      }
+      sheet.getRow(r).height = 22;
+      r += 1;
+    }
+    void first; void last;
+
+    // ---- Totals (right) ----
+    r += 1;
+    const line = (label, value, opts = {}) => {
+      put(r, 3, 4, label, { size: opts.big ? 10.5 : 9.5, bold: Boolean(opts.big), color: { argb: opts.big ? XL.white : XL.muted } }, { indent: 1 },
+        opts.big ? { fill: fill(XL.ink) } : {});
+      if (opts.big) sheet.getCell(r, 4).fill = fill(XL.ink);
+      put(r, 5, 5, value, { size: opts.big ? 12 : 10, bold: true, color: { argb: opts.big ? XL.white : XL.ink } }, { horizontal: "right" },
+        { numFmt: opts.numFmt || XL.peso, ...(opts.big ? { fill: fill(XL.ink) } : {}) });
+      if (!opts.big) for (let col = 3; col <= 5; col += 1) sheet.getCell(r, col).border = { bottom: thin() };
+      sheet.getRow(r).height = opts.big ? 28 : 20;
+      r += 1;
+    };
+    line(items.length ? "Total amount (project)" : "Total amount", total);
+    line("Less: payments", -totalPaid, { numFmt: '"₱"#,##0.00;("₱"#,##0.00);"₱"0.00' });
+    line("BALANCE DUE", due, { big: true });
 
     // ---- Notes ----
     if (invoice.notes) {
-      put(r, 1, W, "Notes", { bold: true });
       r += 1;
-      put(r, 1, W, invoice.notes, { size: 9.5 }, { wrapText: true, vertical: "top" });
+      put(r, 1, W, `Notes: ${invoice.notes}`, { size: 9.5 }, { wrapText: true, vertical: "top" });
       sheet.getRow(r).height = Math.max(18, Math.ceil(invoice.notes.length / 100) * 13 + 6);
-      r += 2;
+      r += 1;
     }
 
     // ---- Signatures ----
-    r += 1;
-    sheet.getRow(r).height = 26;
-    [[1, 1, "Prepared by", BUSINESS.name], [3, 4, "Received by", "Signature over printed name / date"]].forEach(([from, to, label, sub]) => {
+    r += 2;
+    sheet.getRow(r).height = 28;
+    [[1, 2, "Prepared by", BUSINESS.name], [4, 5, "Received by", "Signature over printed name / date"]].forEach(([from, to, label, sub]) => {
       merge(r, from, to);
-      for (let col = from; col <= to; col += 1) sheet.getCell(r, col).border = { bottom: rule(INK_TEXT) };
-      put(r + 1, from, to, label, { bold: true, size: 9 }, { horizontal: "center" });
-      put(r + 2, from, to, sub, { size: 8, color: { argb: "FF6B6A65" } }, { horizontal: "center" });
+      for (let col = from; col <= to; col += 1) sheet.getCell(r, col).border = { bottom: thin(XL.ink) };
+      put(r + 1, from, to, label, { size: 8.5, bold: true, color: { argb: XL.ink } }, { horizontal: "center" });
+      put(r + 2, from, to, sub, { size: 7.5, color: { argb: XL.muted } }, { horizontal: "center" });
     });
     r += 3;
 
-    sheet.pageSetup.printArea = `A1:D${r}`;
+    sheet.pageSetup.printArea = `A1:E${r}`;
     return { sheet, due };
   }
 

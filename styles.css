@@ -1257,3 +1257,96 @@ th.th-action { text-align: right !important; }
 [data-view="overview"] .calendar-card .cal-today { font-size: 11px; padding: 3px 9px; }
 [data-view="overview"] .calendar-card .cal-nav { height: 24px; width: 24px; }
 [data-view="overview"] .calendar-card .cal-head { gap: 2px; }
+
+/* Compact clients table: Client · Type · Project · Status · actions */
+.clients-table th:nth-child(3), .clients-table td:nth-child(3),
+.clients-table th:nth-child(4), .clients-table td:nth-child(4) { text-align: left; }
+.clients-table .project-cell { max-width: 260px; }
+.clients-table .material-copy span { max-width: 320px; }
+.pay-detail-row a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+
+/* ===== Clients table fits the screen: no sideways sliding ===== */
+.clients-table { min-width: 0; table-layout: auto; }
+.clients-table .material-cell { min-width: 0; }
+.clients-table td:first-child .material-copy strong, .clients-table td:first-child .client-link { white-space: normal; overflow-wrap: break-word; }
+.clients-table .project-cell { min-width: 0; }
+.clients-table .row-actions { flex-wrap: wrap; justify-content: flex-end; }
+.clients-section .table-scroll { overflow-x: visible; }
+.clients-table th:last-child, .clients-table td:last-child { box-shadow: none; position: static; }
+
+/* Phones, tablets and narrow windows: each client becomes a card */
+@media (max-width: 900px) {
+  .clients-table thead tr { display: flex; justify-content: flex-end; }
+  .clients-table thead th:not(.th-action) { display: none; }
+  .clients-table thead th.th-action { border: 0; display: block; padding: 8px 12px; }
+  .clients-table tbody tr {
+    border-top: 1px solid var(--line, #dedbd4);
+    display: grid; gap: 8px 10px; padding: 12px 14px;
+    grid-template-areas: "client client" "type status" "project project" "actions actions";
+    grid-template-columns: auto 1fr;
+  }
+  .clients-table tbody td { border: 0; display: block; height: auto; padding: 0 !important; }
+  .clients-table tbody td:nth-child(1) { grid-area: client; }
+  .clients-table tbody td:nth-child(2) { grid-area: type; }
+  .clients-table tbody td:nth-child(3) { grid-area: project; }
+  .clients-table tbody td:nth-child(4) { grid-area: status; justify-self: start; }
+  .clients-table tbody td:nth-child(5) { grid-area: actions; }
+  .clients-table .row-actions { justify-content: flex-start; }
+  .clients-table .project-cell { max-width: none; }
+}
+
+/* ===== People tables (client page + Walk-in) fit the screen: no sideways sliding ===== */
+.people-table { min-width: 0; table-layout: auto; }
+.people-table .material-cell { min-width: 0; }
+.people-table td:first-child .material-copy strong { white-space: normal; overflow-wrap: break-word; }
+.people-table td:first-child .material-copy span { white-space: normal; }
+.people-table .category-pill { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.people-table th:last-child, .people-table td:last-child { box-shadow: none; position: static; }
+.table-scroll:has(> .people-table) { overflow-x: visible; }
+
+/* Phones, tablets and small windows: each person becomes a card (laptops keep one row per person) */
+@media (max-width: 980px) {
+  .people-table thead tr { display: flex; justify-content: flex-end; }
+  .people-table thead th:not(.th-action) { display: none; }
+  .people-table thead th.th-action { border: 0; display: block; padding: 8px 12px; }
+  .people-table tbody tr {
+    align-items: center; border-top: 1px solid var(--line, #dedbd4);
+    display: grid; gap: 8px 10px; padding: 12px 14px;
+    grid-template-areas: "name name edit" "course qty qty" "payment status status";
+    grid-template-columns: auto 1fr auto;
+  }
+  .people-table tbody td { border: 0; display: block; height: auto; padding: 0 !important; text-align: left !important; }
+  .people-table tbody td:nth-child(1) { grid-area: name; }
+  .people-table tbody td:nth-child(2) { grid-area: course; }
+  .people-table tbody td:nth-child(3) { grid-area: qty; justify-self: start; }
+  .people-table tbody td:nth-child(4) { grid-area: payment; }
+  .people-table tbody td:nth-child(5) { grid-area: status; justify-self: start; }
+  .people-table tbody td:nth-child(6) { grid-area: edit; justify-self: end; }
+  .people-table .category-pill { max-width: 220px; }
+}
+
+/* People rows stay on one line (landscape) on laptops and tablets: tighter spacing */
+@media (max-width: 1100px) and (min-width: 981px) {
+  .people-table th, .people-table td { padding-left: 8px; padding-right: 8px; }
+  .people-table .material-cell { gap: 8px; }
+  .people-table .material-swatch { flex: 0 0 32px; height: 32px; width: 32px; }
+  .people-table td:first-child .material-copy strong { font-size: 13px; }
+  .people-table .category-pill { max-width: 110px; }
+  .people-table .pay-cell-compact { flex-wrap: nowrap; gap: 6px; }
+  .people-table .garment-pill { white-space: nowrap; }
+}
+/* Purchase order form: notes box full width under its label */
+.invoice-dialog .field { display: block; }
+.invoice-dialog .field input, .invoice-dialog .field textarea { box-sizing: border-box; display: block; margin-top: 6px; width: 100%; }
+.invoice-dialog textarea { min-height: 70px; }
+
+/* ---- Offline mode: banner at the top + PIN-to-sync window ---- */
+.offline-banner { align-items: center; background: #141414; border-radius: 999px; box-shadow: 0 10px 26px #14141433; color: #fff; display: flex; font-size: 13px; font-weight: 600; gap: 10px; left: 50%; max-width: calc(100vw - 24px); padding: 8px 10px 8px 16px; position: fixed; top: 12px; transform: translateX(-50%); z-index: 45; }
+.offline-banner[hidden] { display: none; }
+.offline-dot { background: #e0a526; border-radius: 50%; flex: none; height: 8px; width: 8px; }
+.offline-banner-button { background: #fff; border: 0; border-radius: 999px; color: #141414; cursor: pointer; font: inherit; font-weight: 700; padding: 5px 12px; }
+.offline-banner-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.reauth-dialog { max-width: 420px; }
+.reauth-dialog .field { display: grid; gap: 6px; margin: 14px 0 4px; }
+.reauth-dialog input { font-size: 22px; letter-spacing: .4em; text-align: center; }
+@media (max-width: 640px) { .offline-banner { border-radius: 12px; top: 8px; width: calc(100vw - 16px); } }

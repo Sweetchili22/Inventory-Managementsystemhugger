@@ -15,6 +15,14 @@ Open `index.html` with VS Code Live Server (or any static server).
 `npm install`, then `npm run db:setup` creates the Supabase tables and sets the staff PIN.
 The database password is asked for at the prompt and is never saved.
 
+## Working offline
+- The app saves its pages, styles, libraries, fonts and logo on each device (`sw.js`), so it opens with no internet. This needs the deployed https site or `localhost`, not a `file://` page.
+- Each device must be unlocked online **once**. After that the PIN also works offline: only a salted PBKDF2 hash of the PIN is stored on the device, never the PIN itself.
+- With no internet, every change is saved on the device straight away and queued (`hugger-outbox-v1` in localStorage). A banner shows how many changes are waiting.
+- When the internet is back, the queued changes are sent in order automatically. If the app was unlocked offline, it first asks for the PIN once.
+- If two devices edit the same record while one is offline, the last change saved wins.
+- Website orders, payment proofs and product photos still need the internet.
+
 ## Deploy
 `npm run build` copies the site into `dist/` — drag that folder onto Netlify Drop.
 

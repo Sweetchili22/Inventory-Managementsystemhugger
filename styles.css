@@ -1346,7 +1346,7 @@ th.th-action { text-align: right !important; }
 .offline-dot { background: #e0a526; border-radius: 50%; flex: none; height: 8px; width: 8px; }
 .offline-banner-button { background: #fff; border: 0; border-radius: 999px; color: #141414; cursor: pointer; font: inherit; font-weight: 700; padding: 5px 12px; }
 .offline-banner-button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.reauth-dialog { max-width: 420px; }
+.app-dialog.reauth-dialog { max-width: min(420px, calc(100vw - 30px)); width: 420px; }
 .reauth-dialog .field { display: grid; gap: 6px; margin: 14px 0 4px; }
 .reauth-dialog input { font-size: 22px; letter-spacing: .4em; text-align: center; }
 @media (max-width: 640px) { .offline-banner { border-radius: 12px; top: 8px; width: calc(100vw - 16px); } }
@@ -1359,9 +1359,10 @@ th.th-action { text-align: right !important; }
 .opt-ready:has(input:checked) { background: #2f5bb8; }
 .garment-ready { background: #e8eefb; color: #2f5bb8; }
 .garment-ready::before { background: #3d6fd1; }
-.notify-dialog { max-width: 560px; }
+.app-dialog.notify-dialog { max-width: min(560px, calc(100vw - 30px)); width: 560px; }
 .notify-field { display: grid; gap: 6px; margin-top: 14px; }
-.notify-field textarea { font: inherit; line-height: 1.5; resize: vertical; }
+.notify-field textarea { box-sizing: border-box; font: inherit; line-height: 1.5; resize: vertical; width: 100%; }
+.notify-dialog .dialog-actions { flex-wrap: wrap; }
 .notify-note { color: var(--muted, #5c5c57); font-size: 13px; margin: 8px 0 0; }
 #notify-missing { color: #b3261e; }
-@media (max-width: 640px) { .notify-dialog .dialog-actions { flex-wrap: wrap; } .notify-dialog .dialog-actions .button { flex: 1 1 45%; } }
+@media (max-width: 640px) { .notify-dialog .dialog-actions .button { flex: 1 1 40%; } .notify-dialog .dialog-actions .actions-spacer { display: none; } #notify-send { flex-basis: 100%; } }

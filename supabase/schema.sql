@@ -116,6 +116,9 @@ alter table people add column if not exists receipt_no text not null default '';
 alter table people add column if not exists phone text not null default '';
 -- Email, for "ready for pick-up" messages.
 alter table people add column if not exists email text not null default '';
+-- When the customer was told their order is ready (set by the notify-ready function).
+alter table people add column if not exists notified_at bigint not null default 0;
+alter table people add column if not exists notified_via text not null default '';
 create index if not exists people_client_id on people (client_id);
 alter table people enable row level security;
 grant select, insert, update, delete on people to authenticated;

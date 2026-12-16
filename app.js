@@ -98,7 +98,7 @@ function normalizePerson(person) {
     payment: PAYMENT_METHODS.includes(person.payment) ? person.payment : "Cash",
     status: GARMENT_STATUSES.includes(person.status) ? person.status : "Pending",
     amountDue: money2(number(person.amountDue)), amountPaid: money2(number(person.amountPaid)),
-    gcashRef: String(person.gcashRef ?? ""), receiptNo: String(person.receiptNo ?? ""), phone: String(person.phone ?? ""), email: String(person.email ?? ""), notes: String(person.notes ?? ""),
+    gcashRef: String(person.gcashRef ?? ""), receiptNo: String(person.receiptNo ?? ""), phone: String(person.phone ?? ""), email: String(person.email ?? ""), notifiedAt: Math.round(number(person.notifiedAt)), notifiedVia: String(person.notifiedVia ?? ""), notes: String(person.notes ?? ""),
     createdAt: number(person.createdAt, Date.now())
   };
 }
@@ -277,6 +277,7 @@ function sendOp(op) {
   if (op.op === "update") return writer.update(op.table, op.id, op.patch);
   if (op.op === "remove") return writer.remove(op.table, op.id);
   if (op.op === "activity") return op.entry ? writer.activity(op.entry) : Promise.resolve();
+  if (op.op === "notify") return sendReadyMessage(op);
   return Promise.resolve();
 }
 
@@ -389,7 +390,7 @@ const fromRows = {
   people: (rows) => rows.map((row) => normalizePerson({
     id: toText(row.id), clientId: toText(row.client_id), name: toText(row.name), course: row.course, size: row.size,
     quantity: row.quantity, unit: row.unit, measurements: row.measurements, payment: row.payment_method,
-    amountDue: row.amount_due, amountPaid: row.amount_paid, gcashRef: row.gcash_ref, receiptNo: row.receipt_no, phone: row.phone, email: row.email, notes: row.notes, createdAt: row.created_at,
+    amountDue: row.amount_due, amountPaid: row.amount_paid, gcashRef: row.gcash_ref, receiptNo: row.receipt_no, phone: row.phone, email: row.email, notifiedAt: row.notified_at, notifiedVia: row.notified_via, notes: row.notes, createdAt: row.created_at,
     status: row.status
   })).filter(isValidPerson)
 };
@@ -1208,6 +1209,7 @@ function openPaymentDetails(person) {
     <div class="pay-detail-list">
       ${row("Phone", escapeHtml(person.phone))}
       ${row("Email", escapeHtml(person.email))}
+      ${person.notifiedAt ? row("Told it's ready", escapeHtml(`${person.notifiedVia || "Sent"} · ${new Date(person.notifiedAt).toLocaleString(LOCALE, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`)) : ""}
       ${row("Payment method", escapeHtml(person.payment))}
       ${person.payment === "GCash" ? row("GCash reference", escapeHtml(person.gcashRef || "Not recorded")) : ""}
       ${row("Receipt no.", escapeHtml(person.receiptNo || "Not recorded"))}
@@ -1228,13 +1230,65 @@ $("#pay-details-notify").addEventListener("click", () => {
 let notifyPersonId = null;
 const smsNumber = (phone) => String(phone || "").replace(/[^\d+]/g, "");
 const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
+// Kept short and plain (no ₱ sign or curly quotes) so it fits one SMS.
 function readyMessage(person) {
   const first = person.name.split(/\s+/)[0] || person.name;
   const left = balanceOf(person);
-  const order = [`${numberFormat.format(person.quantity)} pc${person.quantity === 1 ? "" : "s"}`, person.course].filter(Boolean).join(", ");
-  return `Hi ${first}! This is Hugger Tailoring '76. Your order (${order}) is ready for pick-up at Roxas Avenue, Poblacion, Kalibo, Aklan.`
-    + (left > 0 ? ` Balance to pay: ${peso.format(left)}.` : "")
-    + ` Thank you! For questions, call or text 0930 265 2682.`;
+  const pcs = `${numberFormat.format(person.quantity)} pc${person.quantity === 1 ? "" : "s"}`;
+  return `Hi ${first}! Your Hugger Tailoring '76 order (${pcs}) is ready for pick-up at Roxas Ave, Kalibo.`
+    + (left > 0 ? ` Balance: PHP ${left.toFixed(2)}.` : "")
+    + ` Thank you! 0966 077 0732`;
+}
+
+// ---- Automatic sending (Supabase function "notify-ready": SMS by Semaphore, email by Brevo) ----
+// Throws only for network problems (so the outbox keeps it for later); other results come back as a toast.
+async function sendReadyMessage(op, { fallbackWindow = false } = {}) {
+  const person = state.people.find((entry) => entry.id === op.personId);
+  const name = person?.name || "the customer";
+  if (!sb) throw new TypeError("Failed to fetch");
+  const { data, error } = await sb.functions.invoke("notify-ready", { body: { personId: op.personId, message: op.message } });
+  if (!error) {
+    const sent = data?.sent?.length ? data.sent.join(" + ") : "message";
+    showToast(`Sent to ${name} by ${sent}: ready for pick-up.`);
+    if (data?.problems?.length) console.warn("Some ready-for-pick-up messages failed:", data.problems);
+    return true;
+  }
+  if (error.name === "FunctionsFetchError") throw new TypeError("Failed to fetch");
+  const status = error.context?.status;
+  if (status === 401) throw { status: "401", message: "JWT expired" };
+  let detail = null;
+  try { detail = await error.context.json(); } catch {}
+  const notSetUp = status === 404 || detail?.error === "not_configured";
+  const why = detail?.error === "no_contact" ? "no mobile number or email saved"
+    : notSetUp ? "automatic sending isn't set up yet"
+    : detail?.problems?.join("; ") || detail?.error || error.message;
+  console.warn("Ready-for-pick-up message not sent.", status, detail);
+  if (fallbackWindow && person) {
+    showToast(`Couldn't send automatically (${why}). Send it from your phone instead.`);
+    openNotifyDialog(person);
+  } else {
+    showToast(`Couldn't send to ${name} automatically: ${why}. Use Details → Notify customer.`);
+  }
+  return false;
+}
+
+// Right after a person is marked ready: send now, or keep it in the outbox until online.
+async function autoNotifyReady(person) {
+  if (mode !== "supabase") return openNotifyDialog(person);
+  const op = { op: "notify", personId: person.id, message: readyMessage(person) };
+  if (outbox.length || !hasSession || !isOnline()) {
+    addToOutbox([op]);
+    showToast(`${person.name}'s ready-for-pick-up message will send when the internet is back.`);
+    if (hasSession && isOnline()) syncOutbox();
+    return;
+  }
+  try {
+    await sendReadyMessage(op, { fallbackWindow: true });
+  } catch (error) {
+    if (isNetworkError(error)) addToOutbox([op]);
+    else if (isAuthError(error)) { hasSession = false; addToOutbox([op]); updateConnectionUi(); }
+    else showToast(`Couldn't send the message: ${error?.message || error}`);
+  }
 }
 function openNotifyDialog(person) {
   notifyPersonId = person.id;
@@ -1245,6 +1299,8 @@ function openNotifyDialog(person) {
   $("#notify-message").value = readyMessage(person);
   $("#notify-sms").hidden = !phone;
   $("#notify-email").hidden = !email;
+  $("#notify-send").hidden = !(phone || email);
+  $("#notify-edit").hidden = Boolean(phone || email);
   $("#notify-missing").hidden = Boolean(phone || email);
   $("#notify-dialog").showModal();
 }
@@ -1273,6 +1329,31 @@ $("#notify-email").addEventListener("click", () => {
   if (!person) return;
   window.location.href = email;
   logNotified(person, "email");
+});
+$("#notify-send").addEventListener("click", async () => {
+  const person = state.people.find((entry) => entry.id === notifyPersonId);
+  const message = $("#notify-message").value.trim();
+  if (!person || !message) return;
+  const op = { op: "notify", personId: person.id, message };
+  if (mode !== "supabase") return showToast("Automatic sending needs the online database.");
+  const button = $("#notify-send");
+  button.disabled = true;
+  button.textContent = "Sending…";
+  try {
+    if (outbox.length || !hasSession || !isOnline()) {
+      addToOutbox([op]);
+      showToast("Offline: the message will send when the internet is back.");
+      $("#notify-dialog").close();
+    } else if (await sendReadyMessage(op)) {
+      $("#notify-dialog").close();
+    }
+  } catch (error) {
+    if (isNetworkError(error)) { addToOutbox([op]); $("#notify-dialog").close(); }
+    else showToast(`Couldn't send the message: ${error?.message || error}`);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Send now";
+  }
 });
 $("#notify-copy").addEventListener("click", async () => {
   try {
@@ -1789,8 +1870,8 @@ async function handlePersonSubmit(event) {
   render();
   const saved = await persist([{ op: "upsert", table: "people", record: person }]);
   if (saved) showToast(existing ? "Person updated." : `${person.name} added.`);
-  // Just marked ready: offer to tell the customer by SMS or email.
-  if (person.status === "Ready" && existing?.status !== "Ready") openNotifyDialog(person);
+  // Just marked ready: tell the customer automatically (SMS and/or email).
+  if (saved && person.status === "Ready" && existing?.status !== "Ready") autoNotifyReady(person);
 }
 
 async function handlePersonDelete() {

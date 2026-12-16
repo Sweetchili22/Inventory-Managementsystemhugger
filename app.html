@@ -10,13 +10,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=20261216b">
+    <link rel="stylesheet" href="styles.css?v=20261216e">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js" integrity="sha512-dlPw+ytv/6JyepmelABrgeYgHI0O+frEwgfnPdXDTOIZz+eDgfW07QXG02/O8COfivBdGNINy+Vex+lYmJ5rxw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="supabase-config.js?v=20261216b"></script>
-    <script src="excel-report.js?v=20261216b" defer></script>
-    <script src="app.js?v=20261216b" defer></script>
-    <script src="website.js?v=20261216b" defer></script>
+    <script src="supabase-config.js?v=20261216e"></script>
+    <script src="excel-report.js?v=20261216e" defer></script>
+    <script src="app.js?v=20261216e" defer></script>
+    <script src="website.js?v=20261216e" defer></script>
   </head>
   <body>
     <div class="splash" id="splash" role="status" aria-label="Loading your workroom">
@@ -518,13 +518,14 @@
       </div>
       <label class="field field-wide notify-field">Message (you can edit it)<textarea id="notify-message" rows="5" maxlength="600"></textarea></label>
       <p class="notify-note" id="notify-missing" hidden>Add a phone number or email to this person to send the message. You can still copy it and send it another way, like Messenger.</p>
-      <p class="notify-note">Opens your SMS or email app with the message ready. Press send there.</p>
+      <p class="notify-note"><b>Send now</b> texts and emails the customer automatically. Or use your own SMS or email app.</p>
       <div class="dialog-actions">
         <button class="button button-secondary" type="button" id="notify-edit">Edit person</button>
         <button class="button button-secondary" type="button" id="notify-copy">Copy message</button>
+        <button class="button button-secondary" type="button" id="notify-email" title="Open your email app with this message">Email app</button>
+        <button class="button button-secondary" type="button" id="notify-sms" title="Open your SMS app with this message">SMS app</button>
         <span class="actions-spacer"></span>
-        <button class="button button-primary" type="button" id="notify-email">Send email</button>
-        <button class="button button-primary" type="button" id="notify-sms">Send SMS</button>
+        <button class="button button-primary" type="button" id="notify-send">Send now</button>
       </div>
     </dialog>
     <dialog class="app-dialog reauth-dialog" id="reauth-dialog" aria-labelledby="reauth-title">

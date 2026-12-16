@@ -10,13 +10,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=20261216a">
+    <link rel="stylesheet" href="styles.css?v=20261216b">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js" integrity="sha512-dlPw+ytv/6JyepmelABrgeYgHI0O+frEwgfnPdXDTOIZz+eDgfW07QXG02/O8COfivBdGNINy+Vex+lYmJ5rxw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="supabase-config.js?v=20261216a"></script>
-    <script src="excel-report.js?v=20261216a" defer></script>
-    <script src="app.js?v=20261216a" defer></script>
-    <script src="website.js?v=20261216a" defer></script>
+    <script src="supabase-config.js?v=20261216b"></script>
+    <script src="excel-report.js?v=20261216b" defer></script>
+    <script src="app.js?v=20261216b" defer></script>
+    <script src="website.js?v=20261216b" defer></script>
   </head>
   <body>
     <div class="splash" id="splash" role="status" aria-label="Loading your workroom">
@@ -233,7 +233,7 @@
                   </label>
                   <label class="select-wrap">
                     <span class="sr-only">Filter by status</span>
-                    <select id="people-status-filter" aria-label="Filter by received status"><option value="all">All statuses</option><option value="Received">Received</option><option value="Pending">Pending</option><option value="Not received">Not received</option></select>
+                    <select id="people-status-filter" aria-label="Filter by received status"><option value="all">All statuses</option><option value="Received">Received</option><option value="Pending">Pending</option><option value="Ready">Ready for pick-up</option><option value="Not received">Not received</option></select>
                     <span class="select-caret" aria-hidden="true">⌄</span>
                   </label>
                 </div>
@@ -291,7 +291,7 @@
                   </label>
                   <label class="select-wrap">
                     <span class="sr-only">Filter by status</span>
-                    <select id="all-people-status" aria-label="Filter by received status"><option value="all">All statuses</option><option value="Received">Received</option><option value="Pending">Pending</option><option value="Not received">Not received</option></select>
+                    <select id="all-people-status" aria-label="Filter by received status"><option value="all">All statuses</option><option value="Received">Received</option><option value="Pending">Pending</option><option value="Ready">Ready for pick-up</option><option value="Not received">Not received</option></select>
                     <span class="select-caret" aria-hidden="true">⌄</span>
                   </label>
                 </div>
@@ -501,7 +501,7 @@
         <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
       </div>
       <div id="pay-details-body"></div>
-      <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Close</button><button class="button button-primary" type="button" id="pay-details-edit">Edit payment</button></div>
+      <div class="dialog-actions"><button class="button button-secondary" type="button" data-close-dialog>Close</button><button class="button button-secondary" type="button" id="pay-details-notify" hidden>Notify customer</button><button class="button button-primary" type="button" id="pay-details-edit">Edit payment</button></div>
     </dialog>
     <dialog class="app-dialog pay-details-dialog" id="client-details-dialog" aria-labelledby="client-details-title">
       <div class="dialog-header">
@@ -510,6 +510,22 @@
       </div>
       <div id="client-details-body"></div>
       <div class="dialog-actions"><button class="button button-secondary" type="button" id="client-details-edit">Edit client</button><span class="actions-spacer"></span><a class="button button-primary" id="client-details-open" href="#clients">Open people &amp; orders</a></div>
+    </dialog>
+    <dialog class="app-dialog notify-dialog" id="notify-dialog" aria-labelledby="notify-title">
+      <div class="dialog-header">
+        <div><div class="eyebrow"><span class="eyebrow-line"></span> READY FOR PICK-UP</div><h2 id="notify-title">Tell the customer</h2><p class="dialog-subtitle" id="notify-subtitle"></p></div>
+        <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
+      </div>
+      <label class="field field-wide notify-field">Message (you can edit it)<textarea id="notify-message" rows="5" maxlength="600"></textarea></label>
+      <p class="notify-note" id="notify-missing" hidden>Add a phone number or email to this person to send the message. You can still copy it and send it another way, like Messenger.</p>
+      <p class="notify-note">Opens your SMS or email app with the message ready. Press send there.</p>
+      <div class="dialog-actions">
+        <button class="button button-secondary" type="button" id="notify-edit">Edit person</button>
+        <button class="button button-secondary" type="button" id="notify-copy">Copy message</button>
+        <span class="actions-spacer"></span>
+        <button class="button button-primary" type="button" id="notify-email">Send email</button>
+        <button class="button button-primary" type="button" id="notify-sms">Send SMS</button>
+      </div>
     </dialog>
     <dialog class="app-dialog reauth-dialog" id="reauth-dialog" aria-labelledby="reauth-title">
       <form id="reauth-form">
@@ -587,7 +603,8 @@
             <select id="person-client" name="clientId" required></select>
           </label>
           <label class="field field-wide">Full name <span class="required-mark">*</span><input id="person-name" name="name" required maxlength="80" placeholder="e.g. Juan Dela Cruz"></label>
-          <label class="field field-wide" id="person-phone-field">Phone number<input id="person-phone" name="phone" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="e.g. 0917 123 4567"></label>
+          <label class="field" id="person-phone-field">Phone number<input id="person-phone" name="phone" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="e.g. 0917 123 4567"></label>
+          <label class="field field-span-2" id="person-email-field">Email<input id="person-email" name="email" type="email" maxlength="160" autocomplete="off" placeholder="e.g. juan@gmail.com"></label>
           <label class="field field-span-2">Field / course<input id="person-course" name="course" maxlength="60" list="course-options" placeholder="e.g. BS Nursing, STEM, Grade 7"></label>
           <label class="field">Quantity (pcs) <span class="required-mark">*</span><input id="person-quantity" name="quantity" type="number" min="0" step="1" inputmode="numeric" required value="1"></label>
         </div>
@@ -614,6 +631,7 @@
           <div class="status-switch" role="radiogroup" aria-label="Has this person received their order?">
             <label class="opt-received"><input type="radio" name="status" value="Received"> <i aria-hidden="true"></i> Received</label>
             <label class="opt-pending"><input type="radio" name="status" value="Pending" checked> <i aria-hidden="true"></i> Pending</label>
+            <label class="opt-ready" title="Ready for pick-up"><input type="radio" name="status" value="Ready"> <i aria-hidden="true"></i> Ready</label>
             <label class="opt-not-received"><input type="radio" name="status" value="Not received"> <i aria-hidden="true"></i> Not received</label>
           </div>
         </fieldset>

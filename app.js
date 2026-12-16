@@ -98,13 +98,15 @@ function normalizePerson(person) {
     payment: PAYMENT_METHODS.includes(person.payment) ? person.payment : "Cash",
     status: GARMENT_STATUSES.includes(person.status) ? person.status : "Pending",
     amountDue: money2(number(person.amountDue)), amountPaid: money2(number(person.amountPaid)),
-    gcashRef: String(person.gcashRef ?? ""), receiptNo: String(person.receiptNo ?? ""), phone: String(person.phone ?? ""), notes: String(person.notes ?? ""),
+    gcashRef: String(person.gcashRef ?? ""), receiptNo: String(person.receiptNo ?? ""), phone: String(person.phone ?? ""), email: String(person.email ?? ""), notes: String(person.notes ?? ""),
     createdAt: number(person.createdAt, Date.now())
   };
 }
-const GARMENT_STATUSES = ["Received", "Pending", "Not received"];
-const statusKey = (status) => status === "Received" ? "received" : status === "Not received" ? "not-received" : "pending";
-const statusPill = (person) => `<span class="garment-pill garment-${statusKey(person.status)}">${escapeHtml(person.status)}</span>`;
+const GARMENT_STATUSES = ["Received", "Pending", "Ready", "Not received"];
+const STATUS_LABELS = { Ready: "Ready for pick-up" };
+const statusLabel = (status) => STATUS_LABELS[status] || status;
+const statusKey = (status) => status === "Received" ? "received" : status === "Not received" ? "not-received" : status === "Ready" ? "ready" : "pending";
+const statusPill = (person) => `<span class="garment-pill garment-${statusKey(person.status)}">${escapeHtml(statusLabel(person.status))}</span>`;
 const isWalkIn = (person) => !person.clientId;
 const walkIns = () => state.people.filter(isWalkIn);
 const balanceOf = (person) => money2(Math.max(0, person.amountDue - person.amountPaid));
@@ -387,7 +389,7 @@ const fromRows = {
   people: (rows) => rows.map((row) => normalizePerson({
     id: toText(row.id), clientId: toText(row.client_id), name: toText(row.name), course: row.course, size: row.size,
     quantity: row.quantity, unit: row.unit, measurements: row.measurements, payment: row.payment_method,
-    amountDue: row.amount_due, amountPaid: row.amount_paid, gcashRef: row.gcash_ref, receiptNo: row.receipt_no, phone: row.phone, notes: row.notes, createdAt: row.created_at,
+    amountDue: row.amount_due, amountPaid: row.amount_paid, gcashRef: row.gcash_ref, receiptNo: row.receipt_no, phone: row.phone, email: row.email, notes: row.notes, createdAt: row.created_at,
     status: row.status
   })).filter(isValidPerson)
 };
@@ -397,7 +399,7 @@ const toRows = {
   people: (person) => ({
     id: person.id, client_id: person.clientId || null, name: person.name, course: person.course, size: person.size,
     quantity: person.quantity, unit: person.unit, measurements: person.measurements, payment_method: person.payment,
-    amount_due: person.amountDue, amount_paid: person.amountPaid, gcash_ref: person.gcashRef, receipt_no: person.receiptNo, phone: person.phone, notes: person.notes, created_at: person.createdAt, status: person.status
+    amount_due: person.amountDue, amount_paid: person.amountPaid, gcash_ref: person.gcashRef, receipt_no: person.receiptNo, phone: person.phone, email: person.email, notes: person.notes, created_at: person.createdAt, status: person.status
   })
 };
 
@@ -1146,7 +1148,7 @@ function peopleStatsHtml(people, target, noTargetHint) {
     <article class="stat-card">
       <div class="stat-top"><span class="stat-label">People</span></div>
       <div class="stat-value">${numberFormat.format(people.length)}</div>
-      <div class="stat-foot">${numberFormat.format(people.filter((person) => person.status === "Received").length)} received · ${plural(new Set(people.map((person) => person.course).filter(Boolean)).size, "field / course", "fields / courses")}</div>
+      <div class="stat-foot">${numberFormat.format(people.filter((person) => person.status === "Received").length)} received · ${numberFormat.format(people.filter((person) => person.status === "Ready").length)} ready · ${plural(new Set(people.map((person) => person.course).filter(Boolean)).size, "field / course", "fields / courses")}</div>
     </article>
     <article class="stat-card">
       <div class="stat-top"><span class="stat-label">People payments</span></div>
@@ -1205,6 +1207,7 @@ function openPaymentDetails(person) {
     <p class="pay-progress-note">${due > 0 ? `${share}% paid${left > 0 ? ` · ${peso.format(left)} still to collect` : ""}` : "No amount due has been set for this order."}</p>
     <div class="pay-detail-list">
       ${row("Phone", escapeHtml(person.phone))}
+      ${row("Email", escapeHtml(person.email))}
       ${row("Payment method", escapeHtml(person.payment))}
       ${person.payment === "GCash" ? row("GCash reference", escapeHtml(person.gcashRef || "Not recorded")) : ""}
       ${row("Receipt no.", escapeHtml(person.receiptNo || "Not recorded"))}
@@ -1212,8 +1215,79 @@ function openPaymentDetails(person) {
       ${row("Order date", escapeHtml(new Date(person.createdAt).toLocaleDateString(LOCALE, { month: "long", day: "numeric", year: "numeric" })))}
       ${row("Notes", escapeHtml(person.notes))}
     </div>`;
+  $("#pay-details-notify").hidden = person.status !== "Ready";
   $("#pay-details-dialog").showModal();
 }
+$("#pay-details-notify").addEventListener("click", () => {
+  const person = state.people.find((entry) => entry.id === payDetailsPersonId);
+  $("#pay-details-dialog").close();
+  if (person) openNotifyDialog(person);
+});
+
+// ---- "Ready for pick-up" message: opens the device's SMS or email app with the message filled in ----
+let notifyPersonId = null;
+const smsNumber = (phone) => String(phone || "").replace(/[^\d+]/g, "");
+const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
+function readyMessage(person) {
+  const first = person.name.split(/\s+/)[0] || person.name;
+  const left = balanceOf(person);
+  const order = [`${numberFormat.format(person.quantity)} pc${person.quantity === 1 ? "" : "s"}`, person.course].filter(Boolean).join(", ");
+  return `Hi ${first}! This is Hugger Tailoring '76. Your order (${order}) is ready for pick-up at Roxas Avenue, Poblacion, Kalibo, Aklan.`
+    + (left > 0 ? ` Balance to pay: ${peso.format(left)}.` : "")
+    + ` Thank you! For questions, call or text 0930 265 2682.`;
+}
+function openNotifyDialog(person) {
+  notifyPersonId = person.id;
+  const phone = smsNumber(person.phone);
+  const email = isEmail(person.email) ? person.email.trim() : "";
+  $("#notify-title").textContent = `Tell ${person.name} it's ready`;
+  $("#notify-subtitle").textContent = [phone && `SMS: ${person.phone}`, email && `Email: ${email}`].filter(Boolean).join(" · ") || "No phone number or email saved yet.";
+  $("#notify-message").value = readyMessage(person);
+  $("#notify-sms").hidden = !phone;
+  $("#notify-email").hidden = !email;
+  $("#notify-missing").hidden = Boolean(phone || email);
+  $("#notify-dialog").showModal();
+}
+function notifyLinks() {
+  const person = state.people.find((entry) => entry.id === notifyPersonId);
+  const body = $("#notify-message").value.trim();
+  return {
+    person,
+    sms: person ? `sms:${smsNumber(person.phone)}?body=${encodeURIComponent(body)}` : "",
+    email: person ? `mailto:${encodeURIComponent(person.email.trim())}?subject=${encodeURIComponent("Your order is ready for pick-up · Hugger Tailoring '76")}&body=${encodeURIComponent(body)}` : ""
+  };
+}
+async function logNotified(person, channel) {
+  addActivity(`Told ${person.name} their order is ready for pick-up (${channel})`, "client");
+  render();
+  await persist([]);
+}
+$("#notify-sms").addEventListener("click", () => {
+  const { person, sms } = notifyLinks();
+  if (!person) return;
+  window.location.href = sms;
+  logNotified(person, "SMS");
+});
+$("#notify-email").addEventListener("click", () => {
+  const { person, email } = notifyLinks();
+  if (!person) return;
+  window.location.href = email;
+  logNotified(person, "email");
+});
+$("#notify-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("#notify-message").value.trim());
+    showToast("Message copied. Paste it in SMS, Messenger or email.");
+  } catch {
+    $("#notify-message").select();
+    showToast("Select the message and copy it.");
+  }
+});
+$("#notify-edit").addEventListener("click", () => {
+  const person = state.people.find((entry) => entry.id === notifyPersonId);
+  $("#notify-dialog").close();
+  if (person) openPersonDialog(person);
+});
 $("#pay-details-edit").addEventListener("click", () => {
   const person = state.people.find((entry) => entry.id === payDetailsPersonId);
   $("#pay-details-dialog").close();
@@ -1650,7 +1724,6 @@ function openPersonDialog(person) {
   $("#person-client").innerHTML = sortedClients.map((client) => `<option value="${escapeHtml(client.id)}">${escapeHtml(client.name)}</option>`).join("");
   $("#person-client").value = clientId;
   $("#person-client").closest("label").hidden = personWalkIn;
-  $("#person-phone-field").hidden = !personWalkIn;
   $("#person-client").required = !personWalkIn;
   updatePersonDialogClient();
   $("#person-id").value = person ? person.id : "";
@@ -1671,6 +1744,7 @@ function openPersonDialog(person) {
   $("#person-gcash-ref").value = p.gcashRef;
   $("#person-receipt").value = p.receiptNo || "";
   $("#person-phone").value = p.phone || "";
+  $("#person-email").value = p.email || "";
   $("#person-notes").value = p.notes;
   updatePaymentFields();
   elements.personDialog.showModal();
@@ -1698,13 +1772,15 @@ async function handlePersonSubmit(event) {
   const amountPaid = Number(text("amountPaid") || 0);
   if (!Number.isFinite(amountDue) || amountDue < 0 || !Number.isFinite(amountPaid) || amountPaid < 0) return fail("Amounts must be 0 or more.");
   const payment = text("payment") === "GCash" ? "GCash" : "Cash";
+  const email = text("email");
+  if (email && !isEmail(email)) return fail("Enter a valid email address, or leave it empty.");
   const status = GARMENT_STATUSES.includes(text("status")) ? text("status") : "Pending";
   const existing = state.people.find((entry) => entry.id === $("#person-id").value);
   const person = normalizePerson({
     id: existing?.id || newId("person"), clientId: client ? client.id : "", name, course: text("course"), size: existing?.size || "", quantity,
     unit: existing?.unit || "in", measurements: existing?.measurements || {}, payment, status, amountDue, amountPaid,
     gcashRef: payment === "GCash" ? text("gcashRef") : "", receiptNo: text("receiptNo"),
-    phone: personWalkIn ? text("phone") : existing?.phone || "", notes: text("notes"), createdAt: existing?.createdAt || Date.now()
+    phone: text("phone"), email, notes: text("notes"), createdAt: existing?.createdAt || Date.now()
   });
   state.people = replaceById(state.people, person);
   addActivity(!client ? (existing ? `Updated walk-in customer ${person.name}` : `Added walk-in customer ${person.name}`)
@@ -1713,6 +1789,8 @@ async function handlePersonSubmit(event) {
   render();
   const saved = await persist([{ op: "upsert", table: "people", record: person }]);
   if (saved) showToast(existing ? "Person updated." : `${person.name} added.`);
+  // Just marked ready: offer to tell the customer by SMS or email.
+  if (person.status === "Ready" && existing?.status !== "Ready") openNotifyDialog(person);
 }
 
 async function handlePersonDelete() {
@@ -2004,7 +2082,7 @@ function peopleReport(people, { client = null, filterNote = "", walkIn = false }
   ];
   const rows = people.map((person) => [
     ...(withClient ? [clientNameOf(person.clientId) || "Walk-in"] : []),
-    person.name, ...(walkIn ? [person.phone] : []), person.course, person.quantity, person.status,
+    person.name, ...(walkIn ? [person.phone] : []), person.course, person.quantity, statusLabel(person.status),
     person.payment, person.amountDue, person.amountPaid, balanceOf(person), person.receiptNo, person.gcashRef, person.notes
   ]);
   const totals = columns.map(() => "");
@@ -2122,7 +2200,7 @@ function invoiceFor(client) {
         `${numberFormat.format(person.quantity)} pcs`,
         person.notes,
         person.amountPaid > 0 ? `Paid by ${person.payment}${person.receiptNo ? `, receipt #${person.receiptNo}` : ""}${person.payment === "GCash" && person.gcashRef ? `, ref. ${person.gcashRef}` : ""}` : "",
-        person.status
+        statusLabel(person.status)
       ].filter(Boolean).join(" · "),
       due: person.amountDue, paid: person.amountPaid
     }));

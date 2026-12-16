@@ -1350,3 +1350,18 @@ th.th-action { text-align: right !important; }
 .reauth-dialog .field { display: grid; gap: 6px; margin: 14px 0 4px; }
 .reauth-dialog input { font-size: 22px; letter-spacing: .4em; text-align: center; }
 @media (max-width: 640px) { .offline-banner { border-radius: 12px; top: 8px; width: calc(100vw - 16px); } }
+
+/* ---- Ready for pick-up status + notify window ---- */
+.status-switch { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.status-switch label { text-align: center; line-height: 1.2; }
+@media (max-width: 640px) { .status-switch { border-radius: 18px; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.opt-ready i { background: #3d6fd1; }
+.opt-ready:has(input:checked) { background: #2f5bb8; }
+.garment-ready { background: #e8eefb; color: #2f5bb8; }
+.garment-ready::before { background: #3d6fd1; }
+.notify-dialog { max-width: 560px; }
+.notify-field { display: grid; gap: 6px; margin-top: 14px; }
+.notify-field textarea { font: inherit; line-height: 1.5; resize: vertical; }
+.notify-note { color: var(--muted, #5c5c57); font-size: 13px; margin: 8px 0 0; }
+#notify-missing { color: #b3261e; }
+@media (max-width: 640px) { .notify-dialog .dialog-actions { flex-wrap: wrap; } .notify-dialog .dialog-actions .button { flex: 1 1 45%; } }

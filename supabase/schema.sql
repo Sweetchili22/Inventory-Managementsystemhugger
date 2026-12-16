@@ -114,6 +114,8 @@ alter table people add column if not exists status text not null default 'Pendin
 alter table people add column if not exists receipt_no text not null default '';
 -- Walk-in customers' phone number.
 alter table people add column if not exists phone text not null default '';
+-- Email, for "ready for pick-up" messages.
+alter table people add column if not exists email text not null default '';
 create index if not exists people_client_id on people (client_id);
 alter table people enable row level security;
 grant select, insert, update, delete on people to authenticated;

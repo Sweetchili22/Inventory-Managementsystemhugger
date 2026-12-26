@@ -1513,9 +1513,9 @@ function saleRow(sale) {
   return `<tr>
     <td><div class="material-cell"><span class="material-swatch client-swatch">${escapeHtml(sale.name.slice(0, 1).toUpperCase())}</span><span class="material-copy">${nameHtml}<span>${kindPill}${sale.receiptNo ? ` <span class="receipt-no">Receipt #${escapeHtml(sale.receiptNo)}</span>` : ""}</span></span></div></td>
     <td class="sale-desc">${escapeHtml(sale.description || "—")}${sale.payment ? ` <span class="pay-pill pay-${sale.payment.toLowerCase()}">${escapeHtml(sale.payment)}</span>` : ""}</td>
-    <td class="num">${peso.format(sale.amount)}</td>
-    <td class="num">${peso.format(sale.collected)}</td>
-    <td class="num">${sale.balance > 0 ? `<b class="owed">${peso.format(sale.balance)}</b>` : `<span class="settled">${paidState}</span>`}</td>
+    <td class="num" data-label="Amount">${peso.format(sale.amount)}</td>
+    <td class="num" data-label="Collected">${peso.format(sale.collected)}</td>
+    <td class="num" data-label="Balance">${sale.balance > 0 ? `<b class="owed">${peso.format(sale.balance)}</b>` : `<span class="settled">${paidState}</span>`}</td>
     <td>${statusCell}</td>
     <td><div class="row-actions">${action}</div></td>
   </tr>`;
@@ -2297,11 +2297,15 @@ function invoiceFor(client) {
     });
   }
   const clientPaid = client.projectAmount > 0 ? client.amountCollected || 0 : 0;
-  const total = items.length ? client.projectAmount : money2(people.reduce((sum, p) => sum + p.due, 0));
-  const paid = money2(clientPaid + people.reduce((sum, p) => sum + p.paid, 0));
+  const peopleDue = money2(people.reduce((sum, p) => sum + p.due, 0));
+  const peoplePaid = money2(people.reduce((sum, p) => sum + p.paid, 0));
+  // With a project amount: the people's orders are part of the project, so they're taken off it,
+  // then what the client paid. Without one: the people's orders minus what they paid.
+  const total = items.length ? client.projectAmount : peopleDue;
+  const due = Math.max(0, money2(items.length ? total - peopleDue - clientPaid : peopleDue - peoplePaid));
   return {
     source: items.length ? "Project amount" : plural(people.length, "person's order", "people's orders"),
-    items, people, clientPaid, total, paid
+    items, people, clientPaid, total, peopleDue, peoplePaid, due
   };
 }
 
@@ -2315,8 +2319,7 @@ function openInvoiceDialog(client) {
     return;
   }
   invoiceClientId = client.id;
-  const total = invoice.total;
-  const due = Math.max(0, money2(total - invoice.paid));
+  const { total, due } = invoice;
   const today = new Date();
   const initials = client.name.split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w)).map((w) => w[0].toUpperCase()).join("").slice(0, 4) || "CL";
   const time = `${String(today.getHours()).padStart(2, "0")}${String(today.getMinutes()).padStart(2, "0")}`;
@@ -2327,8 +2330,11 @@ function openInvoiceDialog(client) {
   $("#invoice-error").hidden = true;
   $("#invoice-preview").innerHTML = `
     <div><span>Billed from</span><strong>${escapeHtml(invoice.source)}</strong></div>
-    <div><span>Total</span><strong>${peso.format(total)}</strong></div>
-    <div><span>Paid</span><strong>${peso.format(invoice.paid)}</strong></div>
+    <div><span>${invoice.items.length ? "Project" : "Total"}</span><strong>${peso.format(total)}</strong></div>
+    ${invoice.items.length
+      ? `<div><span>Less people's orders</span><strong>${peso.format(invoice.peopleDue)}</strong></div>
+         <div><span>Paid by client</span><strong>${peso.format(invoice.clientPaid)}</strong></div>`
+      : `<div><span>Paid</span><strong>${peso.format(invoice.peoplePaid)}</strong></div>`}
     <div class="${due > 0 ? "owe" : "paid"}"><span>Balance due</span><strong>${peso.format(due)}</strong></div>`;
   $("#invoice-dialog").showModal();
   $("#invoice-date").focus();

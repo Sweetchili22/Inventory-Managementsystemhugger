@@ -178,7 +178,7 @@ function renderOrders() {
     return `<tr class="web-order-row${o.status === "New" ? " is-new" : ""}" data-open-order="${esc(o.id)}">
       <td><div class="material-copy"><strong>${esc(o.id)}</strong><span>${o.kind === "quote" ? "Quote request" : "Order"} · ${esc(fmtDate(o.created_at))}</span></div></td>
       <td><div class="material-copy"><strong>${esc(o.name)}</strong><span>${esc(o.phone || "—")}</span></div></td>
-      <td class="num">${totalCell}</td>
+      <td class="num" data-label="Total">${totalCell}</td>
       <td>${pay}</td>
       <td><span class="web-status ${statusClass(o.status)}">${esc(o.status)}</span></td>
       <td><div class="row-actions"><button class="pay-details-button web-details-button" type="button" data-open-order="${esc(o.id)}" aria-label="Details of ${esc(o.id)}">Details</button></div></td>

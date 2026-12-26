@@ -2,7 +2,7 @@
 // Keeps a copy of the app's pages, styles, scripts, logo, fonts and libraries on this device,
 // so the system opens and works with no internet. Data itself is saved by app.js (offline copy + outbox).
 // Bump VERSION when the list below changes.
-const VERSION = "hugger-offline-20261216e";
+const VERSION = "hugger-offline-20261226b";
 
 const APP_FILES = [
   "./", "index.html", "app.html", "styles.css", "app.js", "excel-report.js", "website.js",

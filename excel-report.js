@@ -381,8 +381,8 @@ window.HuggerExcel = (() => {
   // invoice = { date, client: {name, contact, address, phone, email},
   //             items: [{ qty, price }]            (the client's project amount, if any),
   //             people: [{ name, detail, due, paid }], clientPaid, notes }
-  // Total amount = the project amount, or (no project amount) what the people owe.
-  // Payments = clientPaid + what the people paid.
+  // With a project amount: project − the people's orders − what the client paid.
+  // Without one: the people's orders − what the people paid.
   function addInvoiceSheet(workbook, images, invoice) {
     const { letterheadId = null, logoId = null } = images || {};
     const columns = [{ width: 5 }, { width: 46 }, { width: 16 }, { width: 16 }, { width: 17 }];
@@ -412,9 +412,12 @@ window.HuggerExcel = (() => {
     const items = invoice.items || [];
     const people = invoice.people || [];
     const peopleDue = round(people.reduce((sum, p) => sum + (p.due || 0), 0));
-    const totalPaid = round((invoice.clientPaid || 0) + people.reduce((sum, p) => sum + (p.paid || 0), 0));
-    const total = items.length ? round(items.reduce((sum, i) => sum + i.qty * i.price, 0)) : peopleDue;
-    const due = Math.max(0, round(total - totalPaid));
+    const peoplePaid = round(people.reduce((sum, p) => sum + (p.paid || 0), 0));
+    const clientPaid = round(invoice.clientPaid || 0);
+    const hasProject = items.length > 0;
+    const total = hasProject ? round(items.reduce((sum, i) => sum + i.qty * i.price, 0)) : peopleDue;
+    const projectLeft = round(total - peopleDue);
+    const due = Math.max(0, hasProject ? round(projectLeft - clientPaid) : round(peopleDue - peoplePaid));
 
     // ---- Letterhead ----
     sheet.getRow(1).height = 6;
@@ -467,7 +470,6 @@ window.HuggerExcel = (() => {
     r += 1;
     const first = r;
     const rows = [...people];
-    if (invoice.clientPaid > 0) rows.push({ name: "Payment from client", detail: "Amount collected directly from the client", due: null, paid: invoice.clientPaid });
     if (!rows.length) {
       put(r, 1, W, "No people added for this client yet.", { italic: true, color: { argb: XL.muted } }, { horizontal: "center" });
       sheet.getRow(r).height = 24;
@@ -498,7 +500,7 @@ window.HuggerExcel = (() => {
     if (rows.length) {
       put(r, 1, 2, "TOTAL", { bold: true, color: { argb: XL.ink } }, { indent: 1 });
       put(r, 3, 3, peopleDue, { bold: true, color: { argb: XL.ink } }, { horizontal: "right" }, { numFmt: XL.peso });
-      put(r, 4, 4, totalPaid, { bold: true, color: { argb: XL.ink } }, { horizontal: "right" }, { numFmt: XL.peso });
+      put(r, 4, 4, peoplePaid, { bold: true, color: { argb: XL.ink } }, { horizontal: "right" }, { numFmt: XL.peso });
       put(r, 5, 5, round(people.reduce((sum, p) => sum + Math.max(0, (p.due || 0) - (p.paid || 0)), 0)), { bold: true, color: { argb: XL.ink } }, { horizontal: "right" }, { numFmt: XL.peso });
       for (let col = 1; col <= W; col += 1) {
         const cell = sheet.getCell(r, col);
@@ -522,8 +524,16 @@ window.HuggerExcel = (() => {
       sheet.getRow(r).height = opts.big ? 28 : 20;
       r += 1;
     };
-    line(items.length ? "Total amount (project)" : "Total amount", total);
-    line("Less: payments", -totalPaid, { numFmt: '"₱"#,##0.00;("₱"#,##0.00);"₱"0.00' });
+    const minus = { numFmt: '"₱"#,##0.00;("₱"#,##0.00);"₱"0.00' };
+    if (hasProject) {
+      line("Total amount (project)", total);
+      line(`Less: people's orders (${people.length})`, -peopleDue, minus);
+      line("Project balance", projectLeft);
+      line("Less: paid by client", -clientPaid, minus);
+    } else {
+      line("Total amount", total);
+      line("Less: paid by people", -peoplePaid, minus);
+    }
     line("BALANCE DUE", due, { big: true });
 
     // ---- Notes ----

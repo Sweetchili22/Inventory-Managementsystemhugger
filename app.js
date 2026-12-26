@@ -117,8 +117,23 @@ const cloneSeeds = () => ({
   items: starterItems.map((item) => ({ ...item })),
   clients: starterClients.map((client) => ({ ...client })),
   people: [],
-  activity: []
+  activity: [],
+  bookings: []
 });
+
+// ---- Bookings (overview calendar): fittings, measurements, pick-ups, payment dates ----
+const BOOKING_TYPES = ["Fitting", "Measurement", "Pick-up", "Payment due", "Other"];
+function normalizeBooking(booking) {
+  const at = Number(booking.at);
+  return {
+    id: String(booking.id), at: Number.isFinite(at) ? at : 0,
+    type: BOOKING_TYPES.includes(booking.type) ? booking.type : "Other",
+    personId: booking.personId ? String(booking.personId) : "",
+    title: String(booking.title ?? "").slice(0, 120), notes: String(booking.notes ?? "").slice(0, 140),
+    createdAt: Number(booking.createdAt) || 0
+  };
+}
+const isValidBooking = (booking) => booking && isText(booking.id) && Number.isFinite(Number(booking.at)) && Number(booking.at) > 0;
 
 // Storage modes:
 //   "cloud"    – opened as the published Claude web app (its shared database)
@@ -144,7 +159,8 @@ function loadLocalState() {
       items: parsed.items,
       clients: (parsed.clients ?? starterClients).map(withQuantity),
       people: Array.isArray(parsed.people) ? parsed.people.filter(isValidPerson).map(normalizePerson) : [],
-      activity: parsed.activity.slice(0, ACTIVITY_LIMIT)
+      activity: parsed.activity.slice(0, ACTIVITY_LIMIT),
+      bookings: Array.isArray(parsed.bookings) ? parsed.bookings.filter(isValidBooking).map(normalizeBooking) : []
     };
   } catch (error) {
     console.error("Could not load saved inventory.", error);
@@ -153,7 +169,7 @@ function loadLocalState() {
   }
 }
 
-let state = mode === "local" ? loadLocalState() : { items: [], clients: [], people: [], activity: [] };
+let state = mode === "local" ? loadLocalState() : { items: [], clients: [], people: [], activity: [], bookings: [] };
 const lastShown = { inventory: [], clients: [], people: [], client: [], activity: [], sales: [], analysis: [] };
 let activeClientType = "all";
 
@@ -236,7 +252,7 @@ const isAuthError = (error) => /jwt|token|PGRST30|401/i.test(`${error?.status ??
 function saveOfflineCopy() {
   if (mode !== "supabase") return;
   try {
-    localStorage.setItem(OFFLINE_DATA_KEY, JSON.stringify({ savedAt: Date.now(), clients: state.clients, people: state.people, activity: state.activity }));
+    localStorage.setItem(OFFLINE_DATA_KEY, JSON.stringify({ savedAt: Date.now(), clients: state.clients, people: state.people, activity: state.activity, bookings: state.bookings }));
   } catch (error) {
     console.warn("Couldn't keep an offline copy.", error);
   }
@@ -247,6 +263,7 @@ function loadOfflineCopy() {
   state.clients = saved.clients.filter(isValidClient).map(withQuantity);
   state.people = Array.isArray(saved.people) ? saved.people.filter(isValidPerson).map(normalizePerson) : [];
   state.activity = Array.isArray(saved.activity) ? saved.activity.filter(isValidEntry).slice(0, ACTIVITY_LIMIT) : [];
+  state.bookings = Array.isArray(saved.bookings) ? saved.bookings.filter(isValidBooking).map(normalizeBooking) : [];
   offlineCopyTime = Number(saved.savedAt) || 0;
   return true;
 }
@@ -387,6 +404,8 @@ const fromRows = {
       .concat([["quantity", row.quantity], ["projectAmount", row.project_amount], ["amountCollected", row.amount_collected]])
   )).filter(isValidClient).map(withQuantity),
   activity: (rows) => rows.map((row) => ({ text: toText(row.text), type: toText(row.type), at: Number(row.at) })).filter(isValidEntry),
+  bookings: (rows) => rows.map((row) => ({ id: toText(row.id), at: Number(row.at), type: toText(row.type), personId: toText(row.person_id), title: row.title, notes: row.notes, createdAt: row.created_at }))
+    .filter(isValidBooking).map(normalizeBooking),
   people: (rows) => rows.map((row) => normalizePerson({
     id: toText(row.id), clientId: toText(row.client_id), name: toText(row.name), course: row.course, size: row.size,
     quantity: row.quantity, unit: row.unit, measurements: row.measurements, payment: row.payment_method,
@@ -396,6 +415,7 @@ const fromRows = {
 };
 // JS record → Supabase columns, for tables whose names differ.
 const toRows = {
+  bookings: (b) => ({ id: b.id, at: b.at, type: b.type, person_id: b.personId || null, title: b.title, notes: b.notes, created_at: b.createdAt }),
   clients: ({ projectAmount, amountCollected, ...rest }) => ({ ...rest, project_amount: projectAmount || 0, amount_collected: amountCollected || 0 }),
   people: (person) => ({
     id: person.id, client_id: person.clientId || null, name: person.name, course: person.course, size: person.size,
@@ -432,6 +452,11 @@ async function refreshAll() {
       state.people = [];
       if (!refreshAll.warned) showToast("To save people, run npm run db:setup once (adds the People table).");
       refreshAll.warned = true;
+    });
+    await refreshTable("bookings").catch((error) => {
+      console.warn("Bookings table not available yet.", error);
+      if (!refreshAll.bookingsWarned) showToast("To save bookings online, run npm run db:setup once (adds the Bookings table).");
+      refreshAll.bookingsWarned = true;
     });
     if (mode === "connecting") mode = "supabase";
     saveOfflineCopy();
@@ -492,7 +517,7 @@ async function onSignedIn() {
   await refreshAll();
   hideSplash();
   const channel = sb.channel("hugger-changes");
-  for (const table of ["clients", "activity", "people"]) {
+  for (const table of ["clients", "activity", "people", "bookings"]) {
     channel.on("postgres_changes", { event: "*", schema: "public", table }, () => scheduleRefresh(table));
   }
   channel.subscribe();
@@ -730,19 +755,6 @@ function escapeHtml(value) {
 const safeType = (type) => CLIENT_TYPES.includes(type) ? type : "Other";
 
 function updateStats() {
-  const active = state.clients.filter((client) => client.status === "Active");
-  const count = (type) => active.filter((client) => safeType(client.type) === type).length;
-  const hospitals = count("Hospital");
-  const schools = count("School");
-  const collected = state.people.reduce((sum, person) => sum + person.amountPaid, 0);
-  const owed = state.people.reduce((sum, person) => sum + balanceOf(person), 0);
-  $("#stat-collected").textContent = currency.format(collected);
-  $("#stat-owed").textContent = currency.format(owed);
-  $("#stat-owed").classList.toggle("is-owed", owed > 0);   // red only when money is owed
-  $("#stat-clients").textContent = numberFormat.format(active.length);
-  $("#stat-clients-foot").textContent = active.length
-    ? `${hospitals} ${hospitals === 1 ? "hospital" : "hospitals"} · ${schools} ${schools === 1 ? "school" : "schools"} · ${active.length - hospitals - schools} other`
-    : "Hospitals, schools & more";
   $("#nav-client-count").textContent = numberFormat.format(state.clients.length);
   $("#nav-people-count").textContent = numberFormat.format(walkIns().length);
   $("#nav-sales-count").textContent = numberFormat.format(salesEntries().length);
@@ -843,6 +855,7 @@ function formatTime(timestamp) {
 }
 
 function renderActivity() {
+  if (!elements.activityList) return;
   const entries = state.activity.slice(0, 5);
   const icons = { out: "↓", add: "+", client: "◉" };
   elements.activityList.innerHTML = entries.length ? entries.map((entry) => {
@@ -854,7 +867,7 @@ function renderActivity() {
 
 // ---- Pages: each sidebar tab is its own page at #overview, #clients, #people, #sales, #website ----
 const PAGES = {
-  overview: { title: "Overview", heading: "Hugger Tailoring ’76", eyebrow: "Welcome back", subtitle: "Payments, sales and clients at a glance.", search: "Search people..." },
+  overview: { title: "Overview", heading: "Hugger Tailoring ’76", eyebrow: "Welcome back", subtitle: "Orders, payments, pick-ups and bookings, day by day.", search: "Search people..." },
   clients: { title: "Clients", eyebrow: "Who we sew for", subtitle: "Hospitals, schools and the other teams we dress.", search: "Search clients..." },
   people: { title: "Walk-in", eyebrow: "Walk-in customers", subtitle: "Walk-in orders and payments, kept separate from client projects.", search: "Search walk-ins..." },
   sales: { title: "Sales", eyebrow: "Walk-ins & clients", subtitle: "Every sale in one place, kept in separate sections for walk-in customers and client projects.", search: "Search sales..." },
@@ -942,111 +955,208 @@ function columnPath(x, base, width, height) {
 }
 
 // ---- Overview widgets (hero, mini bars, latest people, calendar, clients) ----
-const initials = (name) => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase() || "?";
-
-// Overview card: sales over the last 7 days, with a bar for each day.
-function renderSalesMini() {
-  const days = analysisBuckets("day").slice(-7);
-  const total = (key) => days.reduce((sum, day) => sum + day[key], 0);
-  $("#stat-week-sales").textContent = currency.format(total("sales"));
-  $("#stat-week-collected").textContent = currency.format(total("collected"));
-  $("#stat-week-orders").textContent = numberFormat.format(total("orders"));
-  const box = $("#mini-bars");
-  if (!box) return;
-  const max = Math.max(...days.map((day) => day.sales));
-  if (!max) { box.innerHTML = '<p class="mini-empty">No sales in the last 7 days.</p>'; return; }
-  box.innerHTML = days.map((day, index) => {
-    const height = day.sales ? Math.max(8, day.sales / max * 100) : 4;
-    const label = index === days.length - 1 ? "Today" : day.start.toLocaleDateString(LOCALE, { weekday: "short" });
-    const title = `${day.start.toLocaleDateString(LOCALE, { weekday: "long", month: "short", day: "numeric" })}: ${currency.format(day.sales)} sales · ${currency.format(day.collected)} collected`;
-    return `<div class="mini-bar" title="${escapeHtml(title)}"><span style="height:${height.toFixed(0)}%"></span><small>${escapeHtml(label)}</small></div>`;
-  }).join("");
-  box.setAttribute("aria-label", days.map((day) => `${day.start.toLocaleDateString(LOCALE, { weekday: "long" })} ${currency.format(day.sales)}`).join("; "));
-}
-
-function renderRecentPeople() {
-  const box = $("#recent-people");
-  if (!box) return;
-  const people = [...state.people].sort((a, b) => b.createdAt - a.createdAt).slice(0, 5);
-  if (!people.length) {
-    box.innerHTML = `<div class="list-empty">No people yet. Open a client and add the people you are sewing for.<br><a class="button button-quiet" href="#clients">Go to clients</a></div>`;
-    return;
-  }
-  box.innerHTML = people.map((person) => {
-    const client = state.clients.find((entry) => entry.id === person.clientId);
-    const owed = balanceOf(person);
-    const pill = person.amountDue === 0 && !person.amountPaid ? '<span class="state-pill state-none">No amount</span>'
-      : owed === 0 ? '<span class="state-pill state-paid">Paid</span>'
-      : `<span class="state-pill state-owed">${peso.format(owed)} due</span>`;
-    return `<a class="person-line" href="${client ? clientHref(client.id) : "#people"}">
-      <span class="avatar-chip avatar-pay-${owed > 0 ? "owed" : person.amountDue || person.amountPaid ? "paid" : "none"}">${escapeHtml(initials(person.name))}</span>
-      <span class="person-main"><strong>${escapeHtml(person.name)}</strong><small>${escapeHtml(person.course || "—")}</small></span>
-      <span class="person-client">${escapeHtml(client ? client.name : "Walk-in")}</span>
-      <span class="person-pay">${statusPill(person)} <small>${escapeHtml(person.payment)} · ${numberFormat.format(person.quantity)} pcs</small></span>
-      ${pill}
-    </a>`;
-  }).join("");
-}
-
-function renderClientList() {
-  const box = $("#client-list");
-  if (!box) return;
-  const order = { Active: 0, Prospect: 1, Inactive: 2 };
-  const clients = [...state.clients].sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3) || a.name.localeCompare(b.name)).slice(0, 5);
-  if (!clients.length) { box.innerHTML = '<p class="list-empty">No clients yet.</p>'; return; }
-  box.innerHTML = clients.map((client) => {
-    const people = state.people.filter((person) => person.clientId === client.id);
-    const pieces = people.reduce((sum, person) => sum + person.quantity, 0);
-    const target = Number(client.quantity) || 0;
-    const done = target > 0 && pieces >= target;
-    const klass = client.status === "Active" ? "is-active" : client.status === "Prospect" ? "is-prospect" : "is-inactive";
-    return `<a class="team-line" href="${clientHref(client.id)}">
-      <span class="avatar-chip avatar-${klass}">${escapeHtml(initials(client.name))}</span>
-      <span class="team-main"><strong>${escapeHtml(client.name)}</strong><small class="${klass}">${escapeHtml(client.status)} · ${escapeHtml(safeType(client.type))}</small></span>
-      <span class="team-count${done ? " done" : ""}" title="Pieces entered of the total to make">${numberFormat.format(pieces)}<small>/${target ? numberFormat.format(target) : "—"}</small></span>
-    </a>`;
-  }).join("");
-}
 
 const manilaToday = () => {
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Manila", year: "numeric", month: "numeric", day: "numeric" })
     .formatToParts(new Date()).map((part) => [part.type, Number(part.value)]));
   return { year: parts.year, month: parts.month - 1, day: parts.day };
 };
+
+// ---- Overview calendar: orders, payments, pick-ups and bookings by day ----
+const EVENT_TYPES = [
+  { id: "walkin", label: "Walk-in orders" },
+  { id: "client", label: "Client orders" },
+  { id: "payment", label: "Payments" },
+  { id: "ready", label: "Ready for pick-up" },
+  { id: "booking", label: "Bookings" }
+];
+const calendarFilters = new Set(EVENT_TYPES.map((type) => type.id));
 let calendarOffset = 0;
-function renderCalendar() {
-  const box = $("#calendar");
+let calendarDay = "";   // "YYYY-MM-DD" of the selected day
+const dayKey = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const todayKey = () => { const t = manilaToday(); return dayKey(new Date(t.year, t.month, t.day)); };
+const clockTime = (at) => new Date(at).toLocaleTimeString(LOCALE, { hour: "numeric", minute: "2-digit" });
+
+const firstName = (name) => String(name || "").trim().split(/\s+/)[0] || "";
+function bookingName(booking) {
+  const person = booking.personId && state.people.find((entry) => entry.id === booking.personId);
+  return person ? person.name : booking.title || "No customer";
+}
+
+// Every dated thing in the workroom, as one list of calendar events.
+function calendarEvents() {
+  const events = [];
+  const clientName = (id) => state.clients.find((client) => client.id === id)?.name || "Client";
+  for (const person of state.people) {
+    if (!person.createdAt) continue;
+    events.push({
+      type: isWalkIn(person) ? "walkin" : "client", at: person.createdAt, personId: person.id,
+      title: person.name, short: `${firstName(person.name)} · ${plural(person.quantity, "pc", "pcs")}`,
+      detail: [isWalkIn(person) ? "Walk-in order" : clientName(person.clientId), `${numberFormat.format(person.quantity)} pcs`,
+        person.amountDue ? `${peso.format(person.amountDue)} due` : ""].filter(Boolean).join(" · ")
+    });
+  }
+  for (const entry of state.activity) {
+    if (entry.type === "payment") {
+      const paid = entry.text.match(/^Payment (.+?) from (.+?)(?: \(|$)/);
+      events.push({ type: "payment", at: entry.at, title: entry.text, detail: "", short: paid ? `${paid[1].replace(/\.00$/, "")} ${firstName(paid[2])}` : "Payment" });
+    }
+    else if (/^Told .+ ready for pick-up/.test(entry.text)) events.push({ type: "ready", at: entry.at, title: entry.text.replace(/^Told /, "").replace(/ their order is ready for pick-up/, ""), short: `Ready · ${firstName(entry.text.replace(/^Told /, ""))}`, detail: entry.text.match(/\(([^)]+)\)$/)?.[1] ? `Told by ${entry.text.match(/\(([^)]+)\)$/)[1]}` : "Told it's ready" });
+  }
+  for (const booking of state.bookings) {
+    events.push({ type: "booking", at: booking.at, bookingId: booking.id, personId: booking.personId, title: `${booking.type}: ${bookingName(booking)}`, detail: booking.notes,
+      short: `${clockTime(booking.at).replace(/:00(?= )/, "").replace(" ", "").toLowerCase()} ${firstName(bookingName(booking))} · ${booking.type}` });
+  }
+  return events.sort((a, b) => a.at - b.at);
+}
+
+function eventItem(event, withDate = false) {
+  const label = EVENT_TYPES.find((type) => type.id === event.type)?.label || "";
+  const when = withDate
+    ? new Date(event.at).toLocaleString(LOCALE, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+    : clockTime(event.at);
+  const action = event.bookingId
+    ? `<button class="row-action" type="button" data-edit-booking="${escapeHtml(event.bookingId)}">Edit</button>`
+    : event.personId ? `<button class="row-action" type="button" data-pay-details="${escapeHtml(event.personId)}">Details</button>` : "";
+  return `<li class="booking-item ev-${event.type}">
+      <span class="ev-mark" aria-hidden="true"></span>
+      <div class="booking-copy"><span class="booking-meta"><time datetime="${new Date(event.at).toISOString()}">${escapeHtml(when)}</time> · ${escapeHtml(label)}</span>
+        <strong>${escapeHtml(event.title)}</strong>${event.detail ? `<small>${escapeHtml(event.detail)}</small>` : ""}</div>
+      ${action}
+    </li>`;
+}
+
+function renderBookingCalendar() {
+  const box = $("#booking-calendar");
   if (!box) return;
+  if (!calendarDay) calendarDay = todayKey();
   const today = manilaToday();
   const view = new Date(today.year, today.month + calendarOffset, 1);
   const year = view.getFullYear(), month = view.getMonth();
-  const startDay = view.getDay();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const prevDays = new Date(year, month, 0).getDate();
-  const busy = new Set(state.activity.map((entry) => { const d = new Date(entry.at); return d.getFullYear() === year && d.getMonth() === month ? d.getDate() : 0; }));
-  const cells = [];
-  for (let i = startDay - 1; i >= 0; i--) cells.push(`<span class="cal-day muted">${prevDays - i}</span>`);
-  for (let day = 1; day <= daysInMonth; day++) {
-    const isToday = calendarOffset === 0 && day === today.day;
-    cells.push(`<span class="cal-day${isToday ? " today" : ""}${busy.has(day) ? " busy" : ""}"${isToday ? ' aria-current="date"' : ""}>${day}</span>`);
+  const events = calendarEvents().filter((event) => calendarFilters.has(event.type));
+  const byDay = new Map();
+  for (const event of events) {
+    const key = dayKey(new Date(event.at));
+    if (!byDay.has(key)) byDay.set(key, []);
+    byDay.get(key).push(event);
   }
-  for (let day = 1; cells.length % 7 || cells.length < 42; day++) cells.push(`<span class="cal-day muted">${day}</span>`);
-  const title = view.toLocaleDateString(LOCALE, { month: "long", year: "numeric" });
-  box.innerHTML = `<header class="cal-head">
-      <button class="cal-nav" type="button" data-cal="-1" aria-label="Previous month">‹</button>
-      <strong>${escapeHtml(title)}</strong>
-      <button class="cal-nav" type="button" data-cal="1" aria-label="Next month">›</button>
-      <button class="cal-today" type="button" data-cal="0">Today</button>
+  const first = new Date(year, month, 1 - view.getDay());
+  const cells = [];
+  for (let i = 0; i < 42; i++) {
+    const date = new Date(first.getFullYear(), first.getMonth(), first.getDate() + i);
+    const key = dayKey(date);
+    const list = byDay.get(key) || [];
+    const kinds = EVENT_TYPES.filter((type) => list.some((event) => event.type === type.id));
+    const outside = date.getMonth() !== month;
+    const label = `${date.toLocaleDateString(LOCALE, { weekday: "long", month: "long", day: "numeric" })}${list.length ? `, ${plural(list.length, "entry", "entries")}` : ""}. Opens in a new tab`;
+    cells.push(`<button type="button" class="bc-day${outside ? " outside" : ""}${key === todayKey() ? " today" : ""}${key === calendarDay ? " selected" : ""}" data-day="${key}" aria-label="${escapeHtml(label)}"${key === calendarDay ? ' aria-pressed="true"' : ' aria-pressed="false"'}>
+        <span class="bc-num">${date.getDate()}</span>
+        ${list.length ? `<span class="bc-entries">${list.slice(0, 3).map((event) => `<span class="bc-entry ev-${event.type}" title="${escapeHtml(event.title)}"><i class="ev-dot"></i><span>${escapeHtml(event.short || event.title)}</span></span>`).join("")}${list.length > 3 ? `<span class="bc-more">+${list.length - 3} more</span>` : ""}</span>
+        <span class="bc-marks">${kinds.map((type) => `<i class="ev-dot ev-${type.id}"></i>`).join("")}</span>` : ""}
+      </button>`);
+  }
+  const chips = EVENT_TYPES.map((type) => {
+    const on = calendarFilters.has(type.id);
+    return `<button type="button" class="bc-filter ev-${type.id}${on ? " on" : ""}" data-filter="${type.id}" aria-pressed="${on}"><i class="ev-dot ev-${type.id}"></i>${type.label}</button>`;
+  }).join("");
+  box.innerHTML = `<header class="bc-head">
+      <h2>${escapeHtml(view.toLocaleDateString(LOCALE, { month: "long", year: "numeric" }))}</h2>
+      <div class="bc-nav">
+        <button class="cal-nav" type="button" data-cal="-1" aria-label="Previous month">‹</button>
+        <button class="cal-today" type="button" data-cal="0">Today</button>
+        <button class="cal-nav" type="button" data-cal="1" aria-label="Next month">›</button>
+      </div>
     </header>
-    <div class="cal-grid">${["Sun", "Mon", "Tue", "Wed", "Th", "Fri", "Sat"].map((d) => `<span class="cal-dow">${d}</span>`).join("")}${cells.join("")}</div>
-    <p class="cal-key"><i></i> Days with activity</p>`;
+    <div class="bc-filters" role="group" aria-label="Show on the calendar">${chips}</div>
+    <div class="bc-grid">${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => `<span class="bc-dow">${d}</span>`).join("")}${cells.join("")}</div>`;
+
+  // Selected day
+  const [y, m, d] = calendarDay.split("-").map(Number);
+  const selected = new Date(y, m - 1, d);
+  const dayEvents = byDay.get(calendarDay) || [];
+  $("#booking-day-title").textContent = calendarDay === todayKey() ? "Today" : selected.toLocaleDateString(LOCALE, { weekday: "long" });
+  $("#booking-day-sub").textContent = `${selected.toLocaleDateString(LOCALE, { month: "long", day: "numeric", year: "numeric" })} · ${dayEvents.length ? plural(dayEvents.length, "entry", "entries") : "Nothing yet"}`;
+  $("#booking-day-list").innerHTML = dayEvents.length
+    ? `<ul>${dayEvents.map((event) => eventItem(event)).join("")}</ul>`
+    : `<p class="booking-empty">No orders, payments or bookings on this day.</p>`;
+  const upcoming = state.bookings.filter((booking) => booking.at >= Date.now() - 60 * 60 * 1000).sort((a, b) => a.at - b.at).slice(0, 6)
+    .map((booking) => ({ type: "booking", at: booking.at, bookingId: booking.id, personId: booking.personId, title: `${booking.type}: ${bookingName(booking)}`, detail: booking.notes }));
+  $("#booking-upcoming").innerHTML = upcoming.length
+    ? `<ul>${upcoming.map((event) => eventItem(event, true)).join("")}</ul>`
+    : `<p class="booking-empty">No upcoming bookings. Use <b>Add booking</b> for fittings, measurements and pick-ups.</p>`;
+}
+
+// ---- Add / edit a booking ----
+const personOptionLabel = (person) => `${person.name} — ${person.clientId ? state.clients.find((client) => client.id === person.clientId)?.name || "Client" : "Walk-in"}`;
+function openBookingDialog(booking) {
+  const form = $("#booking-form");
+  form.reset();
+  $("#booking-error").hidden = true;
+  $("#booking-id").value = booking?.id || "";
+  $("#booking-dialog-title").textContent = booking ? "Edit booking" : "Add booking";
+  $("#booking-delete").hidden = !booking;
+  $("#booking-delete").textContent = "Delete";
+  $("#booking-people").innerHTML = [...state.people].sort((a, b) => a.name.localeCompare(b.name))
+    .map((person) => `<option value="${escapeHtml(personOptionLabel(person))}"></option>`).join("");
+  const at = booking ? new Date(booking.at) : null;
+  const [y, m, d] = (calendarDay || todayKey()).split("-");
+  $("#booking-type").value = booking?.type || "Fitting";
+  $("#booking-date").value = at ? dayKey(at) : `${y}-${m}-${d}`;
+  $("#booking-time").value = at ? `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}` : "09:00";
+  const person = booking?.personId && state.people.find((entry) => entry.id === booking.personId);
+  $("#booking-person").value = person ? personOptionLabel(person) : booking?.title || "";
+  $("#booking-notes").value = booking?.notes || "";
+  $("#booking-dialog").showModal();
+  $("#booking-type").focus();
+}
+
+async function handleBookingSubmit(event) {
+  event.preventDefault();
+  const error = $("#booking-error");
+  const fail = (message) => { error.textContent = message; error.hidden = false; };
+  const date = $("#booking-date").value;
+  if (!date) return fail("Choose the booking date.");
+  const [hours, minutes] = ($("#booking-time").value || "09:00").split(":").map(Number);
+  const [y, m, d] = date.split("-").map(Number);
+  const at = new Date(y, m - 1, d, hours || 0, minutes || 0).getTime();
+  if (!Number.isFinite(at)) return fail("Enter a valid date and time.");
+  const who = $("#booking-person").value.trim();
+  const person = state.people.find((entry) => personOptionLabel(entry) === who);
+  const existing = state.bookings.find((entry) => entry.id === $("#booking-id").value);
+  const booking = normalizeBooking({
+    id: existing?.id || newId("booking"), at, type: $("#booking-type").value,
+    personId: person?.id || "", title: person ? person.name : who, notes: $("#booking-notes").value.trim(),
+    createdAt: existing?.createdAt || Date.now()
+  });
+  state.bookings = replaceById(state.bookings, booking);
+  const when = new Date(at).toLocaleString(LOCALE, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  addActivity(`${existing ? "Updated booking" : "Booked"} ${booking.type.toLowerCase()} for ${bookingName(booking)} on ${when}`, "booking");
+  calendarDay = dayKey(new Date(at));
+  calendarOffset = (() => { const t = manilaToday(); return (y - t.year) * 12 + (m - 1 - t.month); })();
+  $("#booking-dialog").close();
+  render();
+  const saved = await persist([{ op: "upsert", table: "bookings", record: booking }]);
+  if (saved) showToast(existing ? "Booking updated." : `Booking added for ${when}.`);
+}
+
+async function handleBookingDelete() {
+  const button = $("#booking-delete");
+  if (button.textContent !== "Click again to delete") {
+    button.textContent = "Click again to delete";
+    return;
+  }
+  const booking = state.bookings.find((entry) => entry.id === $("#booking-id").value);
+  if (!booking) return;
+  state.bookings = state.bookings.filter((entry) => entry.id !== booking.id);
+  addActivity(`Removed booking: ${booking.type.toLowerCase()} for ${bookingName(booking)}`, "remove");
+  $("#booking-dialog").close();
+  render();
+  const saved = await persist([{ op: "remove", table: "bookings", id: booking.id }]);
+  if (saved) showToast("Booking deleted.");
 }
 
 function renderDashboard() {
-  renderSalesMini();
-  renderRecentPeople();
-  renderClientList();
-  renderCalendar();
+  renderBookingCalendar();
   renderClientsChart();
 }
 
@@ -1866,9 +1976,17 @@ async function handlePersonSubmit(event) {
   state.people = replaceById(state.people, person);
   addActivity(!client ? (existing ? `Updated walk-in customer ${person.name}` : `Added walk-in customer ${person.name}`)
     : existing ? `Updated ${person.name} for ${client.name}` : `Added ${person.name} to ${client.name}${person.course ? ` (${person.course})` : ""}`, "client");
+  // A new payment is also kept as its own dated entry, so it shows on the calendar.
+  const paidNow = money2(person.amountPaid - (existing?.amountPaid || 0));
+  const extra = [];
+  if (paidNow > 0) {
+    const payment = { text: `Payment ${peso.format(paidNow)} from ${person.name} (${person.payment})`, type: "payment", at: Date.now() };
+    state.activity = [state.activity[0], payment, ...state.activity.slice(1)].slice(0, ACTIVITY_LIMIT);
+    extra.push({ op: "activity", entry: payment });
+  }
   elements.personDialog.close();
   render();
-  const saved = await persist([{ op: "upsert", table: "people", record: person }]);
+  const saved = await persist([{ op: "upsert", table: "people", record: person }, ...extra]);
   if (saved) showToast(existing ? "Person updated." : `${person.name} added.`);
   // Just marked ready: tell the customer automatically (SMS and/or email).
   if (saved && person.status === "Ready" && existing?.status !== "Ready") autoNotifyReady(person);
@@ -2531,6 +2649,36 @@ document.addEventListener("keydown", (event) => {
     $("#global-search").focus();
   }
 });
+$("#booking-calendar")?.addEventListener("click", (event) => {
+  const step = event.target.closest("[data-cal]")?.dataset.cal;
+  const day = event.target.closest("[data-day]")?.dataset.day;
+  const filter = event.target.closest("[data-filter]")?.dataset.filter;
+  if (step !== undefined) {
+    calendarOffset = step === "0" ? 0 : calendarOffset + Number(step);
+    if (step === "0") calendarDay = todayKey();
+  } else if (day) {
+    calendarDay = day;
+    const [y, m] = day.split("-").map(Number);
+    const t = manilaToday();
+    calendarOffset = (y - t.year) * 12 + (m - 1 - t.month);
+    // All of that day's transactions in their own tab. Opened without "noopener" so the
+    // new tab inherits this tab's unlocked session (sessionStorage is copied).
+    const tab = window.open(`day.html?d=${encodeURIComponent(day)}`, "_blank");
+    if (!tab) showToast("Your browser blocked the new tab. Allow pop-ups for this site to open a day in its own tab.");
+  } else if (filter) {
+    if (calendarFilters.has(filter)) calendarFilters.delete(filter); else calendarFilters.add(filter);
+  } else return;
+  renderBookingCalendar();
+});
+$(".booking-day")?.addEventListener("click", (event) => {
+  const bookingId = event.target.closest("[data-edit-booking]")?.dataset.editBooking;
+  const personId = event.target.closest("[data-pay-details]")?.dataset.payDetails;
+  if (bookingId) { const booking = state.bookings.find((entry) => entry.id === bookingId); if (booking) openBookingDialog(booking); }
+  else if (personId) { const person = state.people.find((entry) => entry.id === personId); if (person) openPaymentDetails(person); }
+});
+$("#add-booking")?.addEventListener("click", () => openBookingDialog(null));
+$("#booking-form")?.addEventListener("submit", handleBookingSubmit);
+$("#booking-delete")?.addEventListener("click", handleBookingDelete);
 $("#reauth-form")?.addEventListener("submit", handleReauth);
 $("#reauth-pin")?.addEventListener("input", (event) => {
   event.target.value = event.target.value.replace(/\D/g, "").slice(0, 6);
@@ -2570,12 +2718,6 @@ $("#global-search").addEventListener("keydown", (event) => {
     $("#global-search").value = query;
     renderPeoplePage();
   });
-});
-$("#calendar").addEventListener("click", (event) => {
-  const step = event.target.closest("[data-cal]")?.dataset.cal;
-  if (step === undefined) return;
-  calendarOffset = step === "0" ? 0 : calendarOffset + Number(step);
-  renderCalendar();
 });
 
 // Lock: sign out and go back to the PIN page.

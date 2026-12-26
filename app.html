@@ -10,13 +10,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=20261226b">
+    <link rel="stylesheet" href="styles.css?v=20261226d">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js" integrity="sha512-dlPw+ytv/6JyepmelABrgeYgHI0O+frEwgfnPdXDTOIZz+eDgfW07QXG02/O8COfivBdGNINy+Vex+lYmJ5rxw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-    <script src="supabase-config.js?v=20261226b"></script>
-    <script src="excel-report.js?v=20261226b" defer></script>
-    <script src="app.js?v=20261226b" defer></script>
-    <script src="website.js?v=20261226b" defer></script>
+    <script src="supabase-config.js?v=20261226d"></script>
+    <script src="excel-report.js?v=20261226d" defer></script>
+    <script src="app.js?v=20261226d" defer></script>
+    <script src="website.js?v=20261226d" defer></script>
   </head>
   <body>
     <div class="splash" id="splash" role="status" aria-label="Loading your workroom">
@@ -101,47 +101,18 @@
           </section>
 
           <div class="view" data-view="overview">
-          <div class="dash-grid">
-            <div class="dash-main">
-              <section class="dash-top" aria-label="Summary">
-                <article class="hero-card">
-                  <div class="hero-top">
-                    <span class="hero-label">Payments collected</span>
-                    <div class="hero-value" id="stat-collected">₱0</div>
-                  </div>
-                  <div class="hero-foot">
-                    <div><small>Still to collect</small><strong id="stat-owed">₱0</strong></div>
-                    <a class="pill-button" href="#people">View people</a>
-                  </div>
-                </article>
-                <article class="mini-card">
-                  <header class="card-head"><span class="card-label">Sales · last 7 days</span><a class="card-more" href="#sales" aria-label="Open sales">···</a></header>
-                  <div class="mini-value"><span id="stat-week-sales">₱0</span><small><b id="stat-week-collected">₱0</b> collected · <b id="stat-week-orders">0</b> orders</small></div>
-                  <div class="mini-bars" id="mini-bars" role="img" aria-label="Sales for each of the last 7 days"></div>
-                </article>
-              </section>
-
-              <section class="list-card">
-                <header class="card-head"><h2>Latest people</h2><a class="view-all" href="#people">View all <span aria-hidden="true">›</span></a></header>
-                <div class="person-list" id="recent-people"></div>
-              </section>
-          <section class="activity-section activity-inline">
-            <div class="activity-heading">
-              <div><h2>Recent activity</h2><p>The latest changes across your workroom.</p></div>
-            </div>
-            <div class="activity-card" id="activity-list"></div>
-          </section>
-            </div>
-
-            <aside class="dash-side">
-              <article class="calendar-card" id="calendar" aria-label="Calendar"></article>
-              <article class="team-card">
-                <header class="card-head"><h2>Active clients <span class="count-badge" id="stat-clients">0</span></h2><a class="card-more" href="#clients" aria-label="Open clients">···</a></header>
-                <p class="team-foot" id="stat-clients-foot">Hospitals, schools &amp; more</p>
-                <div class="team-list" id="client-list"></div>
-              </article>
+          <section class="booking-board" aria-label="Calendar and bookings">
+            <article class="booking-cal" id="booking-calendar" aria-label="Calendar"></article>
+            <aside class="booking-day" aria-labelledby="booking-day-title">
+              <header class="booking-day-head">
+                <div><h2 id="booking-day-title">Today</h2><p id="booking-day-sub"></p></div>
+                <button class="button button-primary" type="button" id="add-booking">Add booking</button>
+              </header>
+              <div class="booking-list" id="booking-day-list"></div>
+              <h3 class="booking-upcoming-title">Upcoming bookings</h3>
+              <div class="booking-list" id="booking-upcoming"></div>
             </aside>
-          </div>
+          </section>
 
           <section class="dashboard" aria-label="Dashboard charts">
             <article class="chart-card chart-card-wide">
@@ -510,6 +481,26 @@
       </div>
       <div id="client-details-body"></div>
       <div class="dialog-actions"><button class="button button-secondary" type="button" id="client-details-edit">Edit client</button><span class="actions-spacer"></span><a class="button button-primary" id="client-details-open" href="#clients">Open people &amp; orders</a></div>
+    </dialog>
+    <dialog class="app-dialog booking-dialog" id="booking-dialog" aria-labelledby="booking-dialog-title">
+      <form id="booking-form" novalidate>
+        <div class="dialog-header">
+          <div><h2 id="booking-dialog-title">Add booking</h2><p class="dialog-subtitle">Fittings, measurements, pick-ups and payment dates.</p></div>
+          <button class="dialog-close" type="button" data-close-dialog aria-label="Close dialog">×</button>
+        </div>
+        <input id="booking-id" type="hidden">
+        <div class="form-grid">
+          <label class="field field-wide">Type
+            <select id="booking-type"><option>Fitting</option><option>Measurement</option><option>Pick-up</option><option>Payment due</option><option>Other</option></select>
+          </label>
+          <label class="field">Date <span class="required-mark">*</span><input id="booking-date" type="date" required></label>
+          <label class="field">Time<input id="booking-time" type="time" value="09:00"></label>
+          <label class="field field-wide">Customer<input id="booking-person" list="booking-people" maxlength="120" autocomplete="off" placeholder="Pick a walk-in or a client's person, or type a name"><datalist id="booking-people"></datalist></label>
+          <label class="field field-wide">Notes<input id="booking-notes" maxlength="140" placeholder="e.g. Bring the old uniform for sizing"></label>
+        </div>
+        <p class="form-error" id="booking-error" role="alert" hidden></p>
+        <div class="dialog-actions"><button class="button button-danger" type="button" id="booking-delete" hidden>Delete</button><span class="actions-spacer"></span><button class="button button-secondary" type="button" data-close-dialog>Cancel</button><button class="button button-primary" type="submit" id="booking-save">Save booking</button></div>
+      </form>
     </dialog>
     <dialog class="app-dialog notify-dialog" id="notify-dialog" aria-labelledby="notify-title">
       <div class="dialog-header">

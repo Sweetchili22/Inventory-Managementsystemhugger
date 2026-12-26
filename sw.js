@@ -2,11 +2,11 @@
 // Keeps a copy of the app's pages, styles, scripts, logo, fonts and libraries on this device,
 // so the system opens and works with no internet. Data itself is saved by app.js (offline copy + outbox).
 // Bump VERSION when the list below changes.
-const VERSION = "hugger-offline-20261226b";
+const VERSION = "hugger-offline-20261226e";
 
 const APP_FILES = [
   "./", "index.html", "app.html", "styles.css", "app.js", "excel-report.js", "website.js",
-  "supabase-config.js", "logo.jpg", "logo.ico"
+  "supabase-config.js", "logo.jpg", "logo.ico", "day.html", "day.js"
 ];
 const LIBRARIES = [
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js",

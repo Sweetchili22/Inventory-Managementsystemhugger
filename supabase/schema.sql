@@ -120,6 +120,27 @@ alter table people add column if not exists email text not null default '';
 alter table people add column if not exists notified_at bigint not null default 0;
 alter table people add column if not exists notified_via text not null default '';
 create index if not exists people_client_id on people (client_id);
+
+-- Bookings on the overview calendar: fittings, measurements, pick-ups, payment dates.
+create table if not exists bookings (
+  id text primary key,
+  at bigint not null default 0,
+  type text not null default 'Other' check (char_length(type) <= 30),
+  person_id text,
+  title text not null default '' check (char_length(title) <= 120),
+  notes text not null default '' check (char_length(notes) <= 140),
+  created_at bigint not null default 0
+);
+create index if not exists bookings_at on bookings (at);
+alter table bookings enable row level security;
+grant select, insert, update, delete on bookings to authenticated;
+revoke all on bookings from anon;
+drop policy if exists "app full access" on bookings;
+create policy "app full access" on bookings for all to authenticated using (public.is_staff()) with check (public.is_staff());
+do $$ begin
+  alter publication supabase_realtime add table bookings;
+exception when others then raise notice 'Realtime not added for bookings: %', sqlerrm;
+end $$;
 alter table people enable row level security;
 grant select, insert, update, delete on people to authenticated;
 revoke all on people from anon;

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#141414">
+    <meta name="robots" content="noindex">
+    <title>Day · Hugger Tailoring '76</title>
+    <link rel="icon" type="image/jpeg" href="logo.jpg">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=20261226d">
+    <script src="supabase-config.js?v=20261226d"></script>
+    <script src="day.js?v=20261226d" defer></script>
+  </head>
+  <body class="dayp-body">
+    <main class="dayp">
+      <header class="dayp-top">
+        <button class="button button-primary dayp-back" type="button" id="dayp-back"><svg class="btn-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg> Back to calendar</button>
+        <div class="dayp-tools">
+          <span class="dayp-brand"><img src="logo.jpg" alt="" width="30" height="30"> Hugger Tailoring ’76</span>
+          <button class="button button-quiet" type="button" id="dayp-print">Print</button>
+        </div>
+      </header>
+
+      <section class="dayp-head" aria-labelledby="dayp-title">
+        <div>
+          <h1 id="dayp-title">Day</h1>
+          <p id="dayp-sub"></p>
+        </div>
+        <nav class="bc-nav" aria-label="Change day">
+          <button class="cal-nav" type="button" data-step="-1" aria-label="Previous day">‹</button>
+          <button class="cal-today" type="button" data-step="0">Today</button>
+          <button class="cal-nav" type="button" data-step="1" aria-label="Next day">›</button>
+        </nav>
+      </section>
+
+      <div id="dayp-content"></div>
+    </main>
+  </body>
+</html>
